@@ -580,8 +580,8 @@ Przy wariancie `studentId` brak `schoolId` wybiera aktualną aktywną OSK kursan
 
 | Parametr | Wymagane | Opis |
 |----------|----------|------|
-| `dateFrom` | tak | `YYYY-MM-DD` (UTC — interpretacja zakresu jak w serwisie) |
-| `dateTo` | tak | `YYYY-MM-DD`; `dateFrom` ≤ `dateTo` |
+| `dateFrom` | tak | Pierwszy dzień w strefie `Europe/Warsaw` (`YYYY-MM-DD`) |
+| `dateTo` | tak | Ostatni dzień w strefie `Europe/Warsaw` (`YYYY-MM-DD`), włącznie |
 
 ### Odpowiedź (200)
 
@@ -668,7 +668,7 @@ Ten sam kształt co `GET /schedule/me`: `data.items` z **`kind`**: **`lesson`** 
 - Przy **`instructorId`:** lekcje i eventy tego instruktora; dla **`kind: lesson`** widoczny **`student`**; dla **`kind: instructor_event`** widoczna tablica **`students`** (bez `instructor`).
 - Przy **`studentId`:** lekcje kursanta oraz eventy, na które jest zapisany; dla **`kind: lesson`** widoczny **`instructor`**; dla **`kind: instructor_event`** widoczny **`instructor`**, bez listy **`students`**.
 
-Filtrowanie: lekcje **nakładające się** na zakres `[dateFrom, dateTo]` (UTC), bez `CANCELLED`; eventy — ten sam zakres czasu (nachodzące na przedział), **z warunkiem** `isActive: true` na **`InstructorEvent`**.
+Zakres obejmuje dni od `dateFrom` do `dateTo` włącznie w strefie `Europe/Warsaw`. Odpowiedź zawiera lekcje o statusie innym niż `CANCELLED` oraz aktywne wydarzenia (`isActive: true`), które pokrywają się z tym przedziałem choćby częściowo.
 
 ### Kody błędów
 

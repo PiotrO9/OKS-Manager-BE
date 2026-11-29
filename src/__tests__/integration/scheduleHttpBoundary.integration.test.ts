@@ -33,7 +33,7 @@ const prisma = getPrisma();
 let server: Server;
 let baseUrl: string;
 
-describe('schedule availability HTTP boundary', () => {
+describe('schedule HTTP boundary', () => {
 	beforeAll(async () => {
 		await prisma.user.createMany({
 			data: [
@@ -131,6 +131,109 @@ describe('schedule availability HTTP boundary', () => {
 			});
 		} finally {
 			authFixture.currentUserId = authFixture.managerUserId;
+		}
+	});
+
+	it('returns lessons overlapping the selected Warsaw week over HTTP', async () => {
+		const instructorUserId = crypto.randomUUID();
+		const schoolId = crypto.randomUUID();
+		const [crossing, monday] = await prisma.$transaction(async (db) => {
+			const { id: studentId } = await db.studentProfile.create({
+				data: { userId: authFixture.studentUserId },
+			});
+			const { id: instructorId } = await db.instructorProfile.create({
+				data: {
+					licenseNumber: instructorUserId,
+					user: {
+						create: {
+							id: instructorUserId,
+							role: Role.INSTRUCTOR,
+							firstName: 'Week',
+							lastName: 'Boundary',
+							email: `week-${instructorUserId}@example.test`,
+						},
+					},
+				},
+			});
+			const school = await db.drivingSchool.create({
+				data: {
+					id: schoolId,
+					name: 'Week boundary',
+					ownerId: authFixture.managerUserId,
+					vehicles: {
+						create: {
+							name: 'School car',
+							registrationNumber: 'WEEK14',
+						},
+					},
+					courses: {
+						create: {
+							name: 'Practical',
+							category: 'B',
+							kind: 'PRACTICAL',
+							totalHours: 30,
+							courseType: { connect: { code: 'B' } },
+						},
+					},
+				},
+				include: { vehicles: true, courses: true },
+			});
+			const lesson = {
+				studentId,
+				instructorId,
+				courseId: school.courses[0]!.id,
+				vehicleId: school.vehicles[0]!.id,
+				lessonType: 'PRACTICE' as const,
+			};
+			// Warsaw: Sun 23:30–Mon 00:30 and Mon 00:30–01:30.
+			const crossing = await db.lesson.create({
+				data: {
+					...lesson,
+					startTime: new Date('2026-07-12T21:30:00Z'),
+					endTime: new Date('2026-07-12T22:30:00Z'),
+				},
+			});
+			const monday = await db.lesson.create({
+				data: {
+					...lesson,
+					startTime: crossing.endTime,
+					endTime: new Date('2026-07-12T23:30:00Z'),
+				},
+			});
+			return [crossing, monday] as const;
+		});
+
+		authFixture.currentUserId = authFixture.studentUserId;
+		try {
+			async function lessonIds(dateFrom: string, dateTo: string) {
+				const response = await fetch(
+					`${baseUrl}/schedule/me?dateFrom=${dateFrom}&dateTo=${dateTo}`,
+					{
+						headers: {
+							authorization: `Bearer ${tokenForSession(authFixture.studentSessionId)}`,
+						},
+					},
+				);
+				expect(response.status).toBe(200);
+				const json = (await response.json()) as {
+					data: { items: { id: string }[] };
+				};
+				return json.data.items.map((item) => item.id);
+			}
+			expect(await lessonIds('2026-07-13', '2026-07-19')).toEqual([
+				crossing.id,
+				monday.id,
+			]);
+			expect(await lessonIds('2026-07-06', '2026-07-12')).toEqual([
+				crossing.id,
+			]);
+		} finally {
+			authFixture.currentUserId = authFixture.managerUserId;
+			await prisma.lesson.deleteMany({
+				where: { id: { in: [crossing.id, monday.id] } },
+			});
+			await prisma.drivingSchool.delete({ where: { id: schoolId } });
+			await prisma.user.delete({ where: { id: instructorUserId } });
 		}
 	});
 });

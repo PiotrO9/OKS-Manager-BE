@@ -7,6 +7,7 @@ import {
 } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { scheduleQuerySchema } from '../../schemas/schedule.schemas';
+import { buildDateRangeWhere } from '../../services/schedule/dateRange';
 import {
 	getMySchedule,
 	getScheduleForTarget,
@@ -107,6 +108,18 @@ function eventRow(
 }
 
 describe('schedule service', () => {
+	it.each([
+		['2026-01-15', '2026-01-14T23:00:00Z', '2026-01-15T23:00:00Z'],
+		['2026-03-29', '2026-03-28T23:00:00Z', '2026-03-29T22:00:00Z'],
+		['2026-10-25', '2026-10-24T22:00:00Z', '2026-10-25T23:00:00Z'],
+	])('filters by Polish midnights on %s', (day, start, end) => {
+		expect(buildDateRangeWhere(day, day, true)).toEqual({
+			startTime: { lt: new Date(end) },
+			endTime: { gt: new Date(start) },
+			status: { not: LessonStatus.CANCELLED },
+		});
+	});
+
 	beforeEach(() => {
 		vi.clearAllMocks();
 		prismaMock.drivingSchool.findFirst.mockResolvedValue({ id: schoolId });

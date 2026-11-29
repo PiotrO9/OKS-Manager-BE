@@ -1,6 +1,5 @@
 /**
  * Overlap [dateFrom, dateTo] (UTC calendar days) with [startTime, endTime) intervals.
- * Same semantics as schedule `buildDateRangeWhere` for instructor events.
  */
 export function buildInstructorEventOverlapWhere(
 	dateFrom: string,
