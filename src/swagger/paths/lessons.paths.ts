@@ -101,6 +101,26 @@ export function registerLessonPaths(registry: OpenAPIRegistry): void {
 
 	registry.registerPath({
 		method: 'get',
+		path: '/lessons/{id}/student-contact',
+		tags: ['Lessons'],
+		summary: 'Telefon kursanta przypisanego do jazdy (INSTRUCTOR)',
+		description:
+			'Kontakt dla prowadzącego zaplanowaną jazdę praktyczną w jego aktualnej szkole.',
+		security: [{ bearerAuth: [] }],
+		request: { params: lessonIdParamsSchema },
+		responses: stdBearerResponses({
+			200: okDataSchema(
+				'Numer telefonu lub null',
+				z.object({ phone: z.string().nullable() }),
+			),
+			400: clientError('Niepoprawny identyfikator jazdy'),
+			403: clientError('Wymagana rola instruktora'),
+			404: clientError('Nie znaleziono jazdy dostępnej dla instruktora'),
+		}),
+	});
+
+	registry.registerPath({
+		method: 'get',
 		path: '/lessons/{id}/instructor-options',
 		tags: ['Lessons'],
 		summary: 'Dostępni instruktorzy zastępczy dla jednej jazdy (MANAGER+)',

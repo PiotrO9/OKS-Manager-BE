@@ -5,6 +5,7 @@ import {
 	getLessonBookingOptionsHandler,
 	getLessonInstructorOptionsHandler,
 	getLessonRatingHandler,
+	getLessonStudentContactHandler,
 	patchLessonHandler,
 	postLessonHandler,
 	postOwnLessonHandler,
@@ -61,6 +62,12 @@ function createLessonsRouter() {
 		asyncHandler(getLessonRatingHandler),
 	);
 
+	router.get(
+		'/:id/student-contact',
+		authMiddleware,
+		requireRole('INSTRUCTOR'),
+		asyncHandler(getLessonStudentContactHandler),
+	);
 	router.get(
 		'/:id/instructor-options',
 		authMiddleware,

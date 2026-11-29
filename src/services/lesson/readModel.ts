@@ -11,6 +11,38 @@ import {
 
 const prisma = getPrisma();
 
+export async function getLessonStudentContact(
+	actor: { id: string; role: Role },
+	lessonId: string,
+): Promise<{ phone: string | null }> {
+	if (actor.role !== Role.INSTRUCTOR) throw AppError.forbidden('Forbidden');
+
+	const lesson = await prisma.lesson.findFirst({
+		where: {
+			id: lessonId,
+			deletedAt: null,
+			lessonType: 'PRACTICE',
+			status: 'SCHEDULED',
+			instructorProfile: { userId: actor.id },
+			course: {
+				deletedAt: null,
+				school: {
+					deletedAt: null,
+					instructorSchools: {
+						some: { instructor: { userId: actor.id } },
+					},
+				},
+			},
+		},
+		select: {
+			studentProfile: { select: { user: { select: { phone: true } } } },
+		},
+	});
+	if (!lesson) throw AppError.notFound('Lesson not found');
+
+	return { phone: lesson.studentProfile.user.phone?.trim() || null };
+}
+
 export async function getLessonById(
 	actor: { id: string; role: Role },
 	lessonId: string,

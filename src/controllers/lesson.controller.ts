@@ -22,6 +22,7 @@ import {
 	cancelLesson,
 	cancelOwnLesson,
 	getLessonById,
+	getLessonStudentContact,
 	updateLesson,
 } from '../services/lesson.service';
 import { parseBodyWithParser, parseRequestPart } from './requestParsing';
@@ -44,6 +45,14 @@ async function getLessonHandler(req: Request, res: Response) {
 	const params = parseRequestPart(lessonIdParamsSchema, req.params, 'params');
 
 	const data = await getLessonById(user, params.id);
+	return sendJsonSuccess(res, data, 200);
+}
+
+async function getLessonStudentContactHandler(req: Request, res: Response) {
+	const user = requireUser(req);
+	const params = parseRequestPart(lessonIdParamsSchema, req.params, 'params');
+	const data = await getLessonStudentContact(user, params.id);
+	res.set('Cache-Control', 'private, no-store');
 	return sendJsonSuccess(res, data, 200);
 }
 
@@ -131,6 +140,7 @@ async function patchLessonHandler(req: Request, res: Response) {
 }
 
 export {
+	getLessonStudentContactHandler,
 	getLessonBookingOptionsHandler,
 	getLessonInstructorOptionsHandler,
 	cancelOwnLessonHandler,

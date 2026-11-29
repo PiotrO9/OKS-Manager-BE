@@ -1,6 +1,9 @@
 import { LessonStatus, LessonType, Role } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import { getLessonById } from '../../services/lesson/readModel';
+import {
+	getLessonById,
+	getLessonStudentContact,
+} from '../../services/lesson/readModel';
 
 const { findFirst, assertAccess } = vi.hoisted(() => ({
 	findFirst: vi.fn(),
@@ -14,6 +17,19 @@ vi.mock('../../lib/prisma', () => ({
 vi.mock('../../services/lesson/bookingRules', () => ({
 	assertActorCanBookLessonForCourse: assertAccess,
 }));
+
+describe('lesson student contact', () => {
+	it('rejects non-instructors before reading any contact details', async () => {
+		findFirst.mockClear();
+		await expect(
+			getLessonStudentContact(
+				{ id: 'manager-1', role: Role.MANAGER },
+				'lesson-1',
+			),
+		).rejects.toMatchObject({ statusCode: 403 });
+		expect(findFirst).not.toHaveBeenCalled();
+	});
+});
 
 describe('lesson detail course instructor', () => {
 	it('returns the course instructor profile id separately from the lesson instructor', async () => {

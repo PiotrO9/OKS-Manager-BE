@@ -7,7 +7,7 @@ export {
 	type LessonVehicleDetailDto,
 	type LessonWithDetailsDto,
 } from './lesson/dtoMappers';
-export { getLessonById } from './lesson/readModel';
+export { getLessonById, getLessonStudentContact } from './lesson/readModel';
 export {
 	cancelLesson,
 	cancelOwnLesson,
