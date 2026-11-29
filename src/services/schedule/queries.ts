@@ -136,20 +136,28 @@ export async function getScheduleForTarget(
 
 	if (query.instructorId) {
 		await assertActorCanManageAvailability(actor, query.instructorId);
-		const managerSchoolFilter =
-			actor.role === Role.MANAGER
-				? { ownerId: actor.id, deletedAt: null }
+		const schoolId = query.schoolId;
+		if (schoolId) await assertActorCanReadSchoolSchedule(actor, schoolId);
+		const schoolFilter =
+			actor.role === Role.MANAGER || schoolId
+				? {
+						...(schoolId ? { id: schoolId } : {}),
+						...(actor.role === Role.MANAGER
+							? { ownerId: actor.id }
+							: {}),
+						deletedAt: null,
+					}
 				: undefined;
 		const [lessonRows, eventRows] = await Promise.all([
 			prisma.lesson.findMany({
 				where: {
 					...where,
 					instructorId: query.instructorId,
-					...(managerSchoolFilter
+					...(schoolFilter
 						? {
 								course: {
 									deletedAt: null,
-									school: managerSchoolFilter,
+									school: schoolFilter,
 								},
 							}
 						: {}),
@@ -162,9 +170,7 @@ export async function getScheduleForTarget(
 					...eventWhere,
 					instructorId: query.instructorId,
 					isActive: true,
-					...(managerSchoolFilter
-						? { school: managerSchoolFilter }
-						: {}),
+					...(schoolFilter ? { school: schoolFilter } : {}),
 				},
 				include: eventInclude,
 				orderBy: { startTime: 'asc' },

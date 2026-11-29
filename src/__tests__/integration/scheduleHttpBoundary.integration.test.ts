@@ -236,4 +236,120 @@ describe('schedule HTTP boundary', () => {
 			await prisma.user.delete({ where: { id: instructorUserId } });
 		}
 	});
+
+	it('scopes both lessons and events of one instructor to the requested school', async () => {
+		const instructorUserId = crypto.randomUUID();
+		const schoolIds = [crypto.randomUUID(), crypto.randomUUID()];
+		const startTime = new Date('2026-07-13T09:00:00Z');
+		const { instructorId, bookings } = await prisma.$transaction(
+			async (db) => {
+				const instructor = await db.instructorProfile.create({
+					data: {
+						licenseNumber: instructorUserId,
+						user: {
+							create: {
+								id: instructorUserId,
+								role: Role.INSTRUCTOR,
+								firstName: 'Jan',
+								lastName: 'Grafik',
+								email: `schedule-day-${instructorUserId}@example.test`,
+							},
+						},
+					},
+				});
+				const student = await db.studentProfile.upsert({
+					where: { userId: authFixture.studentUserId },
+					create: { userId: authFixture.studentUserId },
+					update: {},
+				});
+				const bookings: Array<{ lessonId: string; eventId: string }> =
+					[];
+				for (const [index, schoolId] of schoolIds.entries()) {
+					const school = await db.drivingSchool.create({
+						data: {
+							id: schoolId,
+							ownerId: authFixture.managerUserId,
+							name: `Day school ${index}`,
+							courses: {
+								create: {
+									name: 'Course',
+									category: 'B',
+									kind: 'PRACTICAL',
+									totalHours: 30,
+									courseType: { connect: { code: 'B' } },
+								},
+							},
+						},
+						include: { courses: true },
+					});
+					const start = new Date(
+						startTime.getTime() + index * 3_600_000,
+					);
+					const end = new Date(start.getTime() + 3_600_000);
+					const lesson = await db.lesson.create({
+						data: {
+							courseId: school.courses[0]!.id,
+							studentId: student.id,
+							instructorId: instructor.id,
+							lessonType: 'THEORY',
+							startTime: start,
+							endTime: end,
+						},
+					});
+					const event = await db.instructorEvent.create({
+						data: {
+							instructorId: instructor.id,
+							schoolId,
+							type: 'THEORY',
+							startTime: end,
+							endTime: new Date(end.getTime() + 3_600_000),
+						},
+					});
+					bookings.push({ lessonId: lesson.id, eventId: event.id });
+				}
+				await db.instructorSchool.create({
+					data: {
+						instructorId: instructor.id,
+						schoolId: schoolIds[0]!,
+					},
+				});
+				return { instructorId: instructor.id, bookings };
+			},
+		);
+
+		try {
+			const readSchedule = async (schoolId?: string) => {
+				const query = new URLSearchParams({
+					instructorId,
+					dateFrom: '2026-07-13',
+					dateTo: '2026-07-13',
+				});
+				if (schoolId) query.set('schoolId', schoolId);
+				const response = await fetch(`${baseUrl}/schedule?${query}`, {
+					headers: {
+						authorization: `Bearer ${tokenForSession(authFixture.managerSessionId)}`,
+					},
+				});
+				expect(response.status).toBe(200);
+				const json = (await response.json()) as {
+					data: { items: { id: string }[] };
+				};
+				return json.data.items.map((item) => item.id).sort();
+			};
+			for (const [index, schoolId] of schoolIds.entries()) {
+				expect(await readSchedule(schoolId)).toEqual(
+					Object.values(bookings[index]!).sort(),
+				);
+			}
+			expect(await readSchedule()).toEqual(
+				bookings.flatMap((row) => [row.lessonId, row.eventId]).sort(),
+			);
+		} finally {
+			await prisma.lesson.deleteMany({ where: { instructorId } });
+			await prisma.drivingSchool.deleteMany({
+				where: { id: { in: schoolIds } },
+			});
+			await prisma.user.delete({ where: { id: instructorUserId } });
+		}
+	});
 });

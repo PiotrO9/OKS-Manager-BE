@@ -658,6 +658,7 @@ Terminarz **wybranego** instruktora lub studenta (podgląd dla biura): lekcje or
 | `dateTo` | tak | `YYYY-MM-DD` |
 | `instructorId` | jeden z dwóch | UUID `InstructorProfile.id` — lekcje tego instruktora |
 | `studentId` | jeden z dwóch | UUID `StudentProfile.id` — lekcje tego kursanta |
+| `schoolId` | nie | UUID wybranego OSK. W grafiku instruktora ogranicza lekcje oraz wydarzenia do tej szkoły. Pominięcie zachowuje dotychczasowy zakres dostępny dla użytkownika. |
 
 **Dokładnie jeden** z `instructorId` lub `studentId` musi być podany (nie zero, nie oba).
 
