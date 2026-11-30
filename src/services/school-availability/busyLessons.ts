@@ -1,5 +1,5 @@
 import { fromDate } from '@internationalized/date';
-import { LessonStatus, Role } from '@prisma/client';
+import { EventStatus, LessonStatus, Role } from '@prisma/client';
 import { getPrisma } from '../../lib/prisma';
 import {
 	POLISH_TIME_ZONE,
@@ -54,34 +54,53 @@ export async function loadStudentBusyIntervals(
 	dateFrom: string,
 	dateTo: string,
 	excludeMyLessons: boolean,
+	planningStudentProfileId?: string,
 ): Promise<BusyInterval[]> {
-	if (!excludeMyLessons || actor.role !== Role.STUDENT) {
-		return [];
-	}
-
-	const profile = await prisma.studentProfile.findUnique({
-		where: { userId: actor.id },
-		select: { id: true },
-	});
-	if (!profile) {
-		return [];
+	let studentId = planningStudentProfileId;
+	if (!studentId) {
+		if (!excludeMyLessons || actor.role !== Role.STUDENT) return [];
+		const profile = await prisma.studentProfile.findUnique({
+			where: { userId: actor.id },
+			select: { id: true },
+		});
+		if (!profile) return [];
+		studentId = profile.id;
 	}
 
 	const rangeStart = polishDayBounds(dateFrom).start;
 	const rangeEndExclusive = polishDayBounds(dateTo).end;
 
-	const lessons = await prisma.lesson.findMany({
-		where: {
-			studentId: profile.id,
-			status: { not: LessonStatus.CANCELLED },
-			startTime: { lt: rangeEndExclusive },
-			endTime: { gt: rangeStart },
-		},
-		select: { startTime: true, endTime: true },
-	});
+	const overlap = {
+		startTime: { lt: rangeEndExclusive },
+		endTime: { gt: rangeStart },
+	};
+	const times = { startTime: true, endTime: true } as const;
+	const [lessons, events] = await Promise.all([
+		prisma.lesson.findMany({
+			where: {
+				studentId,
+				status: { not: LessonStatus.CANCELLED },
+				...overlap,
+			},
+			select: times,
+		}),
+		planningStudentProfileId
+			? prisma.eventParticipant.findMany({
+					where: {
+						studentId,
+						event: {
+							isActive: true,
+							status: { not: EventStatus.CANCELLED },
+							...overlap,
+						},
+					},
+					select: { event: { select: times } },
+				})
+			: [],
+	]);
 
 	const busy: BusyInterval[] = [];
-	for (const lesson of lessons) {
+	for (const lesson of [...lessons, ...events.map(({ event }) => event)]) {
 		const clippedStart = new Date(
 			Math.max(lesson.startTime.getTime(), rangeStart.getTime()),
 		);

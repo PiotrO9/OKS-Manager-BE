@@ -26,6 +26,30 @@ export async function listSchoolAvailabilitySlots(
 	query: SchoolAvailabilitySlotsQuery,
 ): Promise<ListSchoolSlotsResult> {
 	const school = await loadSchoolAndAssertSlotAccess(actor, schoolId);
+	let planningStudentProfileId: string | undefined;
+	if (query.studentUserId) {
+		if (actor.role !== Role.MANAGER && actor.role !== Role.ADMIN) {
+			throw AppError.forbidden('Forbidden');
+		}
+		if (!query.courseId)
+			throw AppError.badRequest(
+				'A course is required for student planning',
+			);
+		const enrollment = await prisma.courseParticipant.findFirst({
+			where: {
+				courseId: query.courseId,
+				course: { schoolId: school.id, deletedAt: null },
+				student: {
+					userId: query.studentUserId,
+					user: { deletedAt: null },
+					studentSchools: { some: { schoolId: school.id } },
+				},
+			},
+			select: { studentId: true },
+		});
+		if (!enrollment) throw AppError.notFound('Student course not found');
+		planningStudentProfileId = enrollment.studentId;
+	}
 
 	let effectiveDateFrom = query.dateFrom;
 	const effectiveDateToInput = query.dateTo;
@@ -108,6 +132,7 @@ export async function listSchoolAvailabilitySlots(
 		effectiveDateFrom,
 		effectiveDateTo,
 		excludeMyLessons,
+		planningStudentProfileId,
 	);
 
 	const timeFromMin = query.timeFrom ? timeToMinutes(query.timeFrom) : null;

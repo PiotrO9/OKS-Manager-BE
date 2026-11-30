@@ -128,6 +128,10 @@ export const schoolAvailabilitySlotsQuerySchema = slotsQueryBaseSchema
 					value === '' || value === undefined ? undefined : value,
 				z.string().regex(UUID_PARAM_RE, 'Invalid courseId').optional(),
 			),
+			studentUserId: z
+				.string()
+				.regex(UUID_PARAM_RE, 'Invalid studentUserId')
+				.optional(),
 			lessonType: z.preprocess(
 				(value) =>
 					value === '' || value === undefined ? undefined : value,
@@ -173,10 +177,19 @@ export const schoolAvailabilitySlotsQuerySchema = slotsQueryBaseSchema
 				dateTo: string;
 				timeFrom?: string;
 				timeTo?: string;
+				courseId?: string;
+				studentUserId?: string;
 			},
 			ctx: z.RefinementCtx,
 		) => {
 			refineSlotsDateRange(data, ctx);
+			if (data.studentUserId && !data.courseId) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ['courseId'],
+					message: 'courseId is required with studentUserId',
+				});
+			}
 			if (data.timeFrom && data.timeTo && data.timeFrom >= data.timeTo) {
 				ctx.addIssue({
 					code: z.ZodIssueCode.custom,

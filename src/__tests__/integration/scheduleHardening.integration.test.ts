@@ -16,6 +16,8 @@ import {
 	polishTodayYyyymmdd,
 } from '../../lib/polishScheduleTime';
 import { getStudentPracticeSummary } from '../../services/students/practiceSummary';
+import { listSchoolAvailabilitySlots } from '../../services/school-availability/queries';
+import { schoolAvailabilitySlotsQuerySchema } from '../../schemas/school-availability.schemas';
 import { createInstructorEvent } from '../../services/event/writeModel';
 import { replaceEventStudents } from '../../services/event/participants';
 import { bookLesson, bookOwnLesson } from '../../services/lesson/bookingRules';
@@ -679,6 +681,107 @@ describe('schedule write hardening with PostgreSQL', () => {
 				remainingMinutes: null,
 				canBook: false,
 			});
+		} finally {
+			await prisma.course.delete({ where: { id: course.id } });
+		}
+	});
+
+	it('plans three irregular lessons for the same enrollment and filters both lessons and events before pagination', async () => {
+		const date = addDays(testDate, 6);
+		const course = await prisma.course.create({
+			data: {
+				schoolId: ids.schoolId,
+				courseTypeId: ids.courseTypeId,
+				name: 'Additional package',
+				category: 'B',
+				kind: CourseKind.EXTRA,
+				totalHours: 10,
+				participants: { create: { studentId: ids.studentId } },
+			},
+		});
+		try {
+			const query = schoolAvailabilitySlotsQuerySchema.parse({
+				dateFrom: date,
+				dateTo: date,
+				courseId: course.id,
+				studentUserId: ids.studentUserId,
+				instructorIds: ids.secondInstructorId,
+				timeFrom: '09:00',
+				timeTo: '13:00',
+				offset: 0,
+				limit: 1,
+			});
+			const theory = await createInstructorEvent(
+				actor,
+				eventPayload('11:00', '12:00', {
+					date,
+					type: EventType.THEORY,
+				}),
+			);
+			await replaceEventStudents(actor, theory.event.id, {
+				studentIds: [ids.studentUserId],
+			});
+			const summary = () =>
+				getStudentPracticeSummary(actor, ids.studentUserId, course.id);
+			for (const [offset, start, end, remaining] of [
+				[0, '09:00', '10:30', 510],
+				[3, '14:00', '15:00', 450],
+				[7, '16:00', '17:00', 390],
+			] as const) {
+				await bookLesson(actor, {
+					...lessonPayload(start, end, {
+						date: addDays(date, offset),
+					}),
+					courseId: course.id,
+				});
+				expect(await summary()).toMatchObject({
+					remainingMinutes: remaining,
+				});
+			}
+			// The other instructor is free, but this student has both a lesson and a theory block.
+			await expect(
+				listSchoolAvailabilitySlots(actor, ids.schoolId, query),
+			).resolves.toMatchObject({
+				total: 1,
+				slots: [
+					{
+						startTime: '12:00',
+						instructorId: ids.secondInstructorId,
+					},
+				],
+			});
+			await expect(
+				listSchoolAvailabilitySlots(actor, ids.schoolId, {
+					...query,
+					offset: 1,
+				}),
+			).resolves.toEqual({ total: 1, slots: [] });
+			await expect(
+				listSchoolAvailabilitySlots(actor, ids.schoolId, {
+					...query,
+					studentUserId: ids.foreignStudentUserId,
+				}),
+			).rejects.toMatchObject({ statusCode: 404 });
+			await expect(
+				listSchoolAvailabilitySlots(actor, ids.schoolId, {
+					...query,
+					studentUserId: ids.secondStudentUserId,
+				}),
+			).rejects.toMatchObject({ statusCode: 404 });
+			await expect(
+				listSchoolAvailabilitySlots(
+					{ id: ids.foreignManagerUserId, role: Role.MANAGER },
+					ids.schoolId,
+					query,
+				),
+			).rejects.toMatchObject({ statusCode: 403 });
+			await expect(
+				listSchoolAvailabilitySlots(
+					{ id: ids.studentUserId, role: Role.STUDENT },
+					ids.schoolId,
+					query,
+				),
+			).rejects.toMatchObject({ statusCode: 403 });
 		} finally {
 			await prisma.course.delete({ where: { id: course.id } });
 		}
