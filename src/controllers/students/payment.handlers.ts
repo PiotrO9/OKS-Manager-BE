@@ -40,7 +40,12 @@ async function getStudentPayments(req: Request, res: Response) {
 		params.userId,
 		query,
 	);
-	return sendJsonSuccess(res, data);
+	return sendJsonSuccess(
+		res,
+		query.view === 'summary'
+			? { summary: { schoolOverdue: data.summary.schoolOverdue } }
+			: data,
+	);
 }
 
 async function createStudentPayment(req: Request, res: Response) {

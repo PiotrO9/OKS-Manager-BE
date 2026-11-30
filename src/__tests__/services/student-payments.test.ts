@@ -241,7 +241,9 @@ describe('student payments service', () => {
 		const row = courseParticipantRow();
 		const plan = row.course.paymentPlans[0]!;
 		const overdue = {
-			...plan.payments[1]!,
+			...plan.payments.find(
+				(payment) => payment.status === PaymentStatus.PENDING,
+			)!,
 			dueDate: new Date('2000-01-01'),
 		};
 		plan.payments = [overdue];

@@ -139,8 +139,22 @@ export function registerStudentPaths(registry: OpenAPIRegistry): void {
 		},
 		responses: stdBearerResponses({
 			200: okDataSchema(
-				'Opłaty i dostępne plany kursanta',
-				studentPaymentsDataSchema,
+				'Opłaty i plany lub samo podsumowanie dla view=summary',
+				z.union([
+					studentPaymentsDataSchema,
+					z.object({
+						summary: z.object({
+							schoolOverdue: z
+								.array(
+									z.object({
+										amount: z.string(),
+										currency: z.string(),
+									}),
+								)
+								.nullable(),
+						}),
+					}),
+				]),
 			),
 		}),
 	});
