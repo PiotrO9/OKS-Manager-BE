@@ -31,6 +31,7 @@ export type StudentProcessStatusQuery = z.infer<
 >;
 
 export const studentPaymentsQuerySchema = z.object({
+	view: z.enum(['summary']).optional(),
 	schoolId: zodPreprocessQueryFirst(
 		z.preprocess(
 			(val) => (val === '' || val === null ? undefined : val),

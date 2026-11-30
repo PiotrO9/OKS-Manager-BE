@@ -652,6 +652,21 @@ describe('QA-04 student mutations over HTTP and PostgreSQL', () => {
 					}),
 				]),
 			});
+			const compact = await request(
+				ids.manager,
+				'GET',
+				path + '?schoolId=' + ids.school + '&view=summary',
+				{},
+			);
+			expect(compact.status).toBe(200);
+			expect(compact.result.data).toEqual({
+				summary: {
+					schoolOverdue:
+						expected === null
+							? null
+							: [{ amount: expected, currency: 'EUR' }],
+				},
+			});
 			return response.result.data?.payments;
 		}
 		try {
