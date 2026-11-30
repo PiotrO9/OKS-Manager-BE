@@ -285,6 +285,7 @@ const eventEditAvailabilityOptionsBodySchema = z
 
 const lessonEditAvailabilityOptionsBodySchema = z
 	.object({
+		keepDuration: z.literal(true).optional(),
 		intent: z.literal('lesson_edit'),
 		lessonId: z.string().regex(UUID_PARAM_RE, 'Invalid lessonId'),
 		instructorId: z.string().regex(UUID_PARAM_RE, 'Invalid instructorId'),

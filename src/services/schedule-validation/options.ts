@@ -1,4 +1,5 @@
-import { CourseKind, EventType, LessonStatus, Role } from '@prisma/client';
+import { CourseKind, EventType, Role } from '@prisma/client';
+import { getCoursePracticePackageBalance } from '../../lib/lesson-scheduling';
 import { AppError } from '../../lib/http/AppError';
 import { ScheduleDomainError } from '../../lib/http/ScheduleDomainError';
 import { assertInstructorQualifiedForCourseType } from '../../lib/instructorCourseQualification';
@@ -55,6 +56,7 @@ export async function getScheduleAvailabilityOptions(
 		| 'COURSE_LIMIT_EXCEEDED'
 		| 'STUDENT_BUSY'
 		| 'VEHICLE_UNAVAILABLE'
+		| 'DURATION_NOT_ALLOWED'
 		| 'NO_FREE_TIME';
 }> {
 	if (body.intent === 'event_edit') {
@@ -326,7 +328,26 @@ async function getLessonEditAvailabilityOptions(
 			emptyReason: 'INSTRUCTOR_UNAVAILABLE' as const,
 		};
 	}
-	if (policy.maxDurationMinutes < policy.minDurationMinutes) {
+	const originalMinutes =
+		(lesson.endTime.getTime() - lesson.startTime.getTime()) / 60_000;
+	if (
+		body.keepDuration &&
+		(!Number.isInteger(originalMinutes) ||
+			originalMinutes < basePolicy.minDurationMinutes ||
+			originalMinutes > basePolicy.maxDurationMinutes)
+	) {
+		return {
+			...buildOptionsResponse([], policy, startStepMinutes, []),
+			emptyReason: 'DURATION_NOT_ALLOWED' as const,
+		};
+	}
+	const durationPolicy = body.keepDuration
+		? {
+				minDurationMinutes: originalMinutes,
+				maxDurationMinutes: originalMinutes,
+			}
+		: policy;
+	if (policy.maxDurationMinutes < durationPolicy.minDurationMinutes) {
 		return {
 			...buildOptionsResponse([], policy, startStepMinutes, []),
 			emptyReason: 'COURSE_LIMIT_EXCEEDED' as const,
@@ -358,7 +379,7 @@ async function getLessonEditAvailabilityOptions(
 		lesson.course.schoolId,
 		date,
 		windows,
-		policy,
+		durationPolicy,
 		startStepMinutes,
 		{
 			excludeLessonId: lesson.id,
@@ -371,14 +392,15 @@ async function getLessonEditAvailabilityOptions(
 
 	const response = buildOptionsResponse(
 		windows,
-		policy,
+		durationPolicy,
 		startStepMinutes,
 		availableVehicleIds,
 	);
-	if (response.options.length > 0) return response;
+	if (response.options.length > 0) return { ...response, policy };
 
 	return {
 		...response,
+		policy,
 		emptyReason: !instructorHasFreeTime
 			? ('INSTRUCTOR_UNAVAILABLE' as const)
 			: !studentHasFreeTime
@@ -400,26 +422,14 @@ async function resolveRemainingCourseMinutes(
 		return Number.POSITIVE_INFINITY;
 	}
 
-	const lessons = await prisma.lesson.findMany({
-		where: {
-			courseId,
-			studentId,
-			status: { not: LessonStatus.CANCELLED },
-			id: { not: excludeLessonId },
-		},
-		select: { startTime: true, endTime: true },
-	});
-	const usedMinutes = lessons.reduce(
-		(sum, lesson) =>
-			sum +
-			Math.round(
-				(lesson.endTime.getTime() - lesson.startTime.getTime()) /
-					60_000,
-			),
-		0,
+	const balance = await getCoursePracticePackageBalance(
+		prisma,
+		courseId,
+		studentId,
+		totalHours,
+		excludeLessonId,
 	);
-
-	return Math.max(0, totalHours * 60 - usedMinutes);
+	return balance.remainingMinutes;
 }
 
 async function getLessonDateIssue(

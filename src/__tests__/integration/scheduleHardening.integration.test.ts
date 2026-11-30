@@ -24,6 +24,7 @@ import { bookLesson, bookOwnLesson } from '../../services/lesson/bookingRules';
 import { updateLesson } from '../../services/lesson/writeModel';
 import { getLessonInstructorOptions } from '../../services/lesson/instructorOptions';
 import { checkScheduleAvailability } from '../../services/schedule-validation/check';
+import { getScheduleAvailabilityOptions } from '../../services/schedule-validation/options';
 
 const prisma = getPrisma();
 const suffix = randomUUID();
@@ -953,6 +954,121 @@ describe('schedule write hardening with PostgreSQL', () => {
 				}),
 			),
 		).rejects.toMatchObject({ statusCode: 409 });
+	});
+
+	it('preserves a 70-minute lesson and accepts just one concurrent move from the same snapshot', async () => {
+		const date = addDays(testDate, 16);
+		const course = await prisma.course.create({
+			data: {
+				schoolId: ids.schoolId,
+				courseTypeId: ids.courseTypeId,
+				name: 'Reschedule package',
+				category: 'B',
+				kind: CourseKind.PRACTICAL,
+				totalHours: 2,
+				participants: { create: { studentId: ids.studentId } },
+			},
+		});
+		try {
+			const original = await prisma.lesson.create({
+				data: {
+					courseId: course.id,
+					studentId: ids.studentId,
+					instructorId: ids.instructorId,
+					vehicleId: ids.vehicleId,
+					lessonType: LessonType.PRACTICE,
+					startTime: instant('08:30', date),
+					endTime: instant('09:40', date),
+				},
+			});
+			const { id: lessonId, instructorId, vehicleId } = original;
+			const optionsRequest = {
+				intent: 'lesson_edit',
+				date,
+				instructorId,
+				vehicleId: ids.vehicleId,
+				lessonId,
+			} as const;
+			await prisma.lesson.create({
+				data: {
+					courseId: course.id,
+					studentId: ids.studentId,
+					instructorId,
+					vehicleId,
+					lessonType: LessonType.PRACTICE,
+					deletedAt: new Date(),
+					startTime: instant('14:00', testDate),
+					endTime: instant('16:00', testDate),
+				},
+			});
+			const options = await getScheduleAvailabilityOptions(actor, {
+				...optionsRequest,
+				keepDuration: true,
+			});
+			expect(options.options).toContainEqual({
+				startTime: '09:00',
+				endTimes: ['10:10'],
+			});
+			expect(options.options.every((o) => o.endTimes.length === 1)).toBe(
+				true,
+			);
+			const flexible = await getScheduleAvailabilityOptions(
+				actor,
+				optionsRequest,
+			);
+			expect(
+				flexible.options.find((o) => o.startTime === '09:00')?.endTimes,
+			).toContain('10:15');
+
+			const expectedLessonState = {
+				instructorId,
+				vehicleId,
+				startTime: original.startTime.toISOString(),
+				endTime: original.endTime.toISOString(),
+			};
+			const moves = await Promise.allSettled(
+				[
+					['09:00', '10:10'],
+					['11:00', '12:10'],
+				].map(([start, end]) =>
+					updateLesson(actor, lessonId, {
+						expectedLessonState,
+						startTime: iso(start, date),
+						endTime: iso(end, date),
+					}),
+				),
+			);
+			expect(moves.filter((m) => m.status === 'fulfilled')).toHaveLength(
+				1,
+			);
+			expect(moves.find((m) => m.status === 'rejected')).toMatchObject({
+				reason: { statusCode: 409 },
+			});
+			const saved = await prisma.lesson.findUniqueOrThrow({
+				where: { id: lessonId },
+			});
+			expect(saved).toMatchObject({
+				id: lessonId,
+				instructorId,
+				vehicleId,
+				studentId: ids.studentId,
+				courseId: course.id,
+			});
+			expect(saved.endTime.getTime() - saved.startTime.getTime()).toBe(
+				70 * 60_000,
+			);
+			expect(
+				(
+					await getStudentPracticeSummary(
+						actor,
+						ids.studentUserId,
+						course.id,
+					)
+				).remainingMinutes,
+			).toBe(50);
+		} finally {
+			await prisma.course.delete({ where: { id: course.id } });
+		}
 	});
 
 	it('allows exactly one of two concurrent lessons', async () => {
