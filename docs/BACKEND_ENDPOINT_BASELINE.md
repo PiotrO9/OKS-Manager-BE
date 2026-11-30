@@ -234,6 +234,7 @@ Mounted at `/schedule`, routes in `src/routes/schedule.routes.ts`.
 
 | Method | Path | Handler | Auth | Success status |
 | --- | --- | --- | --- | --- |
+| GET | `/schedule/school` | `getSchoolScheduleHandler` | bearer, min role `MANAGER`, owned school | 200 |
 | GET | `/schedule/me` | `getMeHandler` | bearer | 200 |
 | GET | `/schedule` | `getScheduleHandler` | bearer, min role `MANAGER` | 200 |
 | POST | `/schedule/availability-check` | `postScheduleAvailabilityCheckHandler` | bearer, role checked by intent | 200 |

@@ -1,3 +1,4 @@
+import { getSchoolSchedule } from '../../services/schedule/school';
 import {
 	CourseKind,
 	EventStatus,
@@ -419,6 +420,97 @@ describe('schedule write hardening with PostgreSQL', () => {
 		await prisma.$disconnect();
 	});
 
+	it('groups school lessons and events once, preserving absent and empty instructors', async () => {
+		const day = addDays(testDate, 30);
+		const q = { schoolId: ids.schoolId, dateFrom: day, dateTo: day };
+		const leave = await prisma.instructorLeave.create({
+			data: {
+				instructorId: ids.secondInstructorId,
+				startDate: new Date(day),
+				endDate: new Date(day),
+			},
+		});
+		try {
+			const lesson = await prisma.lesson.create({
+				data: {
+					instructorId: ids.instructorId,
+					vehicleId: ids.vehicleId,
+					studentId: ids.studentId,
+					courseId: ids.courseId,
+					lessonType: LessonType.PRACTICE,
+					startTime: instant('08:00', day),
+					endTime: instant('09:00', day),
+				},
+			});
+			const event = await prisma.instructorEvent.create({
+				data: {
+					instructorId: ids.instructorId,
+					schoolId: ids.schoolId,
+					type: EventType.THEORY,
+					startTime: instant('09:00', day),
+					endTime: instant('11:00', day),
+				},
+			});
+			await prisma.instructorEvent.create({
+				data: {
+					instructorId: ids.foreignInstructorId,
+					schoolId: ids.foreignSchoolId,
+					type: EventType.THEORY,
+					startTime: instant('09:00', day),
+					endTime: instant('11:00', day),
+				},
+			});
+			const result = await getSchoolSchedule(actor, q);
+			expect(result.items.map((row) => row.id)).toEqual([
+				lesson.id,
+				event.id,
+			]);
+			expect(result.instructors).toHaveLength(2);
+			expect(
+				result.instructors.find(
+					(row) => row.id === ids.secondInstructorId,
+				)?.absence,
+			).toBe('leave');
+			expect(
+				result.instructors.find(
+					(row) => row.id === ids.foreignInstructorId,
+				)?.absence,
+			).toBeUndefined();
+			expect(result.failedInstructorIds).toEqual([]);
+			await expect(
+				getSchoolSchedule(actor, {
+					...q,
+					schoolId: ids.foreignSchoolId,
+				}),
+			).rejects.toThrow('Forbidden');
+			const otherDay = addDays(day, 1);
+			expect(
+				(
+					await getSchoolSchedule(actor, {
+						...q,
+						dateFrom: otherDay,
+						dateTo: otherDay,
+					})
+				).items,
+			).toEqual([]);
+		} finally {
+			await prisma.instructorLeave.delete({ where: { id: leave.id } });
+			await prisma.lesson.deleteMany({
+				where: {
+					courseId: ids.courseId,
+					startTime: instant('08:00', day),
+				},
+			});
+			await prisma.instructorEvent.deleteMany({
+				where: {
+					instructorId: {
+						in: [ids.instructorId, ids.foreignInstructorId],
+					},
+					startTime: instant('09:00', day),
+				},
+			});
+		}
+	});
 	it('reports 12 completed, 6 scheduled and 12 remaining hours of a 30-hour course', async () => {
 		const data = (day: number, status: LessonStatus) => ({
 			courseId: ids.courseId,

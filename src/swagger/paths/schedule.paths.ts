@@ -1,3 +1,4 @@
+import { schoolScheduleQuerySchema } from '../../schemas/schedule.schemas';
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import {
 	okDataUnknown,
@@ -9,6 +10,15 @@ import {
 } from './shared';
 
 export function registerSchedulePaths(registry: OpenAPIRegistry): void {
+	registry.registerPath({
+		method: 'get',
+		path: '/schedule/school',
+		tags: ['Schedule'],
+		summary: 'Grafik szkoły z kadrą i niedostępnościami dnia',
+		security: [{ bearerAuth: [] }],
+		request: { query: schoolScheduleQuerySchema },
+		responses: stdBearerResponses({ 200: okDataUnknown('Grafik szkoły') }),
+	});
 	registry.registerPath({
 		method: 'post',
 		path: '/schedule/availability-check',

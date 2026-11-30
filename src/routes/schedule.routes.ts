@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
 	getMeHandler,
+	getSchoolScheduleHandler,
 	getScheduleHandler,
 	postScheduleAvailabilityCheckHandler,
 	postScheduleAvailabilityOptionsHandler,
@@ -10,6 +11,13 @@ import { authMiddleware, requireMinRole } from '../middleware/auth.middleware';
 
 function createScheduleRouter() {
 	const router = Router();
+
+	router.get(
+		'/school',
+		authMiddleware,
+		requireMinRole('MANAGER'),
+		asyncHandler(getSchoolScheduleHandler),
+	);
 
 	router.get('/me', authMiddleware, asyncHandler(getMeHandler));
 

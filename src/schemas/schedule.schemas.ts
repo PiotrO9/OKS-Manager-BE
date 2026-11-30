@@ -48,6 +48,12 @@ export const scheduleMeQuerySchema = z
 		}
 	});
 
+export const schoolScheduleQuerySchema = scheduleMeQuerySchema.safeExtend({
+	schoolId: z.string().regex(UUID_PARAM_RE),
+	dateFrom: scheduleDateSchema,
+	dateTo: scheduleDateSchema,
+});
+
 export const scheduleQuerySchema = z
 	.object({
 		dateFrom: z

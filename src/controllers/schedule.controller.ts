@@ -1,3 +1,5 @@
+import { getSchoolSchedule } from '../services/schedule/school';
+import { schoolScheduleQuerySchema } from '../schemas/schedule.schemas';
 import { Request, Response } from 'express';
 import { sendJsonSuccess } from '../lib/apiResponse';
 import { requireUser } from '../lib/http/requireUser';
@@ -14,6 +16,18 @@ import {
 import { checkScheduleAvailability } from '../services/schedule-validation/check';
 import { getScheduleAvailabilityOptions } from '../services/schedule-validation/options';
 import { parseRequestPart } from './requestParsing';
+
+export async function getSchoolScheduleHandler(req: Request, res: Response) {
+	const query = parseRequestPart(
+		schoolScheduleQuerySchema,
+		req.query,
+		'query',
+	);
+	return sendJsonSuccess(
+		res,
+		await getSchoolSchedule(requireUser(req), query),
+	);
+}
 
 async function getMeHandler(req: Request, res: Response) {
 	const user = requireUser(req);
