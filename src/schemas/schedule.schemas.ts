@@ -81,6 +81,7 @@ export const scheduleQuerySchema = z
 			.string()
 			.regex(UUID_PARAM_RE, 'Invalid studentId')
 			.optional(),
+		includeCancelled: z.literal('true').optional(),
 		schoolId: z
 			.string()
 			.regex(UUID_PARAM_RE, 'Invalid schoolId')
@@ -96,6 +97,13 @@ export const scheduleQuerySchema = z
 		}
 		const hasI = data.instructorId !== undefined;
 		const hasS = data.studentId !== undefined;
+		if (data.includeCancelled && !hasS) {
+			ctx.addIssue({
+				code: 'custom',
+				message: 'Cancellation history requires studentId',
+				path: ['includeCancelled'],
+			});
+		}
 		if (hasI === hasS) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,

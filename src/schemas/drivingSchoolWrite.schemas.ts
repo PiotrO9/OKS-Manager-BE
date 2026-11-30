@@ -63,6 +63,12 @@ export const updateDrivingSchoolBodySchema = z
 		address: z.unknown().optional(),
 		enabledCourseKinds: z.unknown().optional(),
 		offeredCourseTypeIds: z.unknown().optional(),
+		studentCancellationNoticeHours: z
+			.number()
+			.int()
+			.min(0)
+			.max(2147483647)
+			.optional(),
 	})
 	.superRefine((data, ctx) => {
 		const keys = Object.keys(data).filter(
@@ -146,6 +152,7 @@ export const updateDrivingSchoolBodySchema = z
 			address?: string | null;
 			enabledCourseKinds?: CourseKind[];
 			offeredCourseTypeIds?: string[];
+			studentCancellationNoticeHours?: number;
 		} = {};
 
 		if (raw.name !== undefined && typeof raw.name === 'string') {
@@ -171,6 +178,10 @@ export const updateDrivingSchoolBodySchema = z
 			out.enabledCourseKinds = enabledCourseKindsFieldSchema.parse(
 				raw.enabledCourseKinds,
 			);
+		}
+		if (raw.studentCancellationNoticeHours !== undefined) {
+			out.studentCancellationNoticeHours =
+				raw.studentCancellationNoticeHours;
 		}
 		if (raw.offeredCourseTypeIds !== undefined) {
 			out.offeredCourseTypeIds = offeredCourseTypeIdsFieldSchema.parse(

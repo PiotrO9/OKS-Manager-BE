@@ -51,7 +51,8 @@ export function hasDrivingSchoolSettingsUpdate(
 ): boolean {
 	return (
 		data.enabledCourseKinds !== undefined ||
-		data.offeredCourseTypeIds !== undefined
+		data.offeredCourseTypeIds !== undefined ||
+		data.studentCancellationNoticeHours !== undefined
 	);
 }
 
@@ -80,6 +81,12 @@ export async function upsertDrivingSchoolSettings(
 	}
 
 	const updateData: Prisma.SchoolSettingsUpdateInput = {};
+	if (data.studentCancellationNoticeHours !== undefined) {
+		createData.studentCancellationNoticeHours =
+			data.studentCancellationNoticeHours;
+		updateData.studentCancellationNoticeHours =
+			data.studentCancellationNoticeHours;
+	}
 	if (data.enabledCourseKinds !== undefined) {
 		updateData.enabledCourseKinds = {
 			set: data.enabledCourseKinds,

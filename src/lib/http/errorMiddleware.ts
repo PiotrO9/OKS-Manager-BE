@@ -54,7 +54,7 @@ export const errorRequestHandler: ErrorRequestHandler = async (
 			err instanceof ScheduleDomainError
 				? { code: err.reason, details: err.details }
 				: err.code
-					? { code: err.code }
+					? { code: err.code, details: err.publicDetails }
 					: undefined,
 		);
 		return;

@@ -1,6 +1,7 @@
 export class AppError extends Error {
 	readonly statusCode: number;
 	code?: string;
+	publicDetails?: { currentStartTime: string; currentEndTime: string };
 	securityAudit?: {
 		reasonCode: string;
 		schoolId?: string;
@@ -21,8 +22,9 @@ export class AppError extends Error {
 		return this;
 	}
 
-	withCode(code: string): this {
+	withCode(code: string, details?: AppError['publicDetails']): this {
 		this.code = code;
+		this.publicDetails = details;
 		return this;
 	}
 

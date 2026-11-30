@@ -62,7 +62,11 @@ describe('manager lesson cancellation', () => {
 					startTime: { gt: expect.any(Date) },
 					deletedAt: null,
 				}),
-				data: { status: LessonStatus.CANCELLED },
+				data: {
+					status: LessonStatus.CANCELLED,
+					cancelledByUserId: actor.id,
+					cancelledAt: expect.any(Date),
+				},
 			}),
 		);
 		expect(result.lesson.status).toBe(LessonStatus.CANCELLED);

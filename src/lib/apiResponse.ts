@@ -9,7 +9,9 @@ export type ApiErrorBody = {
 	success: false;
 	error: string;
 	code?: string;
-	details?: { remainingMinutes: number };
+	details?:
+		| { remainingMinutes: number }
+		| { currentStartTime: string; currentEndTime: string };
 };
 
 /**

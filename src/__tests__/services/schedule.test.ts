@@ -56,6 +56,11 @@ function lessonRow(
 		id: overrides.id ?? 'lesson-1',
 		lessonType: overrides.lessonType ?? LessonType.PRACTICE,
 		status: overrides.status ?? LessonStatus.SCHEDULED,
+		course: {
+			category: 'B',
+			courseType: { code: 'B' },
+			school: { settings: null },
+		},
 		startTime: new Date(overrides.startTime ?? '2026-06-22T10:00:00.000Z'),
 		endTime: new Date(overrides.endTime ?? '2026-06-22T11:00:00.000Z'),
 		instructorProfile: {
@@ -208,6 +213,51 @@ describe('schedule service', () => {
 		);
 	});
 
+	it('returns cancellation details only for opted-in student records, including legacy rows', async () => {
+		const query = {
+			dateFrom: '2026-06-22',
+			dateTo: '2026-06-28',
+			studentId: studentProfileId,
+			schoolId,
+		};
+		const by = { firstName: 'Maria', lastName: 'Nowak' };
+		const at = '2026-06-20T10:00:00.000Z';
+		prismaMock.lesson.findMany.mockResolvedValue([
+			{
+				...lessonRow({ status: LessonStatus.CANCELLED }),
+				cancelledBy: by,
+				cancelledAt: new Date(at),
+			},
+			lessonRow({ id: 'legacy', status: LessonStatus.CANCELLED }),
+			lessonRow({ id: 'scheduled' }),
+		]);
+		const manager = { id: actorId, role: Role.MANAGER };
+		const { items } = await getScheduleForTarget(manager, {
+			...query,
+			includeCancelled: 'true',
+		});
+		expect(items.find((row) => row.id === 'lesson-1')).toHaveProperty(
+			'cancellation',
+			{ by, at },
+		);
+		expect(items.find((row) => row.id === 'legacy')).toHaveProperty(
+			'cancellation',
+			{ by: null, at: null },
+		);
+		expect(items.find((row) => row.id === 'scheduled')).not.toHaveProperty(
+			'cancellation',
+		);
+		const normal = await getScheduleForTarget(manager, query);
+		for (const row of normal.items)
+			expect(row).not.toHaveProperty('cancellation');
+		expect(prismaMock.lesson.findMany).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				where: expect.objectContaining({
+					status: { not: LessonStatus.CANCELLED },
+				}),
+			}),
+		);
+	});
 	it('rejects manager student schedule outside owned school', async () => {
 		prismaMock.drivingSchool.findFirst.mockResolvedValue(null);
 
@@ -219,6 +269,7 @@ describe('schedule service', () => {
 					dateTo: '2026-06-28',
 					studentId: studentProfileId,
 					schoolId,
+					includeCancelled: 'true',
 				},
 			),
 		).rejects.toMatchObject({

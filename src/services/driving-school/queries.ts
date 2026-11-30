@@ -1,7 +1,7 @@
 import { AppError } from '../../lib/http/AppError';
 import { getPrisma } from '../../lib/prisma';
 import { activeSchoolClause, reconcileUserDefaultOskId } from '../oskContext';
-import { settingsIncludeOffered } from './shared';
+import { mapSchoolWithOfferedSettings, settingsIncludeOffered } from './shared';
 
 const prisma = getPrisma();
 
@@ -26,11 +26,8 @@ export async function listDrivingSchoolsForOwner(userId: string) {
 	);
 
 	const schoolsWithDefault = schools.map((school) => {
-		const { settings, ...rest } = school;
 		return {
-			...rest,
-			enabledCourseKinds: settings?.enabledCourseKinds ?? [],
-			offeredCourseTypes: settings?.offeredCourseTypes ?? [],
+			...mapSchoolWithOfferedSettings(school),
 			isDefault: defaultOskId !== null && school.id === defaultOskId,
 		};
 	});

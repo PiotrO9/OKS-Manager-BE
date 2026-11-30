@@ -4,6 +4,7 @@ import { requireUser } from '../lib/http/requireUser';
 import { lessonIdParamsSchema } from '../lib/validation/uuid';
 import {
 	lessonRatingParamsSchema,
+	cancelOwnLessonBodySchema,
 	lessonInstructorOptionsQuerySchema,
 	lessonBookingOptionsQuerySchema,
 	parseBookLessonBody,
@@ -92,7 +93,8 @@ async function cancelOwnLessonHandler(req: Request, res: Response) {
 		'params',
 	);
 
-	const data = await cancelOwnLesson(user, params.lessonId);
+	const body = parseRequestPart(cancelOwnLessonBodySchema, req.body, 'body');
+	const data = await cancelOwnLesson(user, params.lessonId, body);
 	return sendJsonSuccess(res, data, 200);
 }
 

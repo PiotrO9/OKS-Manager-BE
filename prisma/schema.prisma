@@ -95,6 +95,7 @@ model User {
   accountSessions     AccountSession[]
   accountActionsMade  AccountAction[]    @relation("AccountActionActor")
   accountActionsFor   AccountAction[]    @relation("AccountActionTarget")
+  cancelledLessons    Lesson[]           @relation("LessonCancellationActor")
 
   @@index([role], name: "idx_users_role")
   @@map("users")
@@ -289,6 +290,7 @@ model SchoolSettings {
   theoryMinDurationMinutes        Int          @default(45) @map("theory_min_duration_minutes")
   theoryMaxDurationMinutes        Int          @default(90) @map("theory_max_duration_minutes")
   bookingMaxDaysAhead             Int          @default(30) @map("booking_max_days_ahead")
+  studentCancellationNoticeHours  Int          @default(0) @map("student_cancellation_notice_hours")
   enabledCourseKinds              CourseKind[] @default([]) @map("enabled_course_kinds")
   createdAt                       DateTime     @default(now()) @map("created_at")
   updatedAt                       DateTime?    @map("updated_at")
@@ -458,23 +460,26 @@ model CourseParticipant {
 }
 
 model Lesson {
-  id           String       @id @default(uuid()) @map("id") @db.Uuid
-  courseId     String       @map("course_id") @db.Uuid
-  studentId    String       @map("student_id") @db.Uuid
-  instructorId String       @map("instructor_id") @db.Uuid
-  vehicleId    String?      @map("vehicle_id") @db.Uuid
-  lessonType   LessonType   @map("lesson_type")
-  startTime    DateTime     @map("start_time")
-  endTime      DateTime     @map("end_time")
-  status       LessonStatus @default(SCHEDULED) @map("status")
-  createdAt    DateTime     @default(now()) @map("created_at")
-  deletedAt    DateTime?    @map("deleted_at")
+  id                String       @id @default(uuid()) @map("id") @db.Uuid
+  courseId          String       @map("course_id") @db.Uuid
+  studentId         String       @map("student_id") @db.Uuid
+  instructorId      String       @map("instructor_id") @db.Uuid
+  vehicleId         String?      @map("vehicle_id") @db.Uuid
+  lessonType        LessonType   @map("lesson_type")
+  startTime         DateTime     @map("start_time")
+  endTime           DateTime     @map("end_time")
+  status            LessonStatus @default(SCHEDULED) @map("status")
+  cancelledAt       DateTime?    @map("cancelled_at")
+  cancelledByUserId String?      @map("cancelled_by_user_id") @db.Uuid
+  createdAt         DateTime     @default(now()) @map("created_at")
+  deletedAt         DateTime?    @map("deleted_at")
 
   course            Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
   studentProfile    StudentProfile    @relation("StudentLessons", fields: [studentId], references: [id])
   instructorProfile InstructorProfile @relation("InstructorLessons", fields: [instructorId], references: [id])
   vehicle           Vehicle?          @relation("VehicleLessons", fields: [vehicleId], references: [id])
   lessonRating      LessonRating?     @relation("LessonToRating")
+  cancelledBy       User?             @relation("LessonCancellationActor", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
 
   @@index([instructorId, startTime], name: "idx_lessons_instructor_id_start_time")
   @@index([vehicleId, startTime], name: "idx_lessons_vehicle_id_start_time")

@@ -1,5 +1,14 @@
 import { getSchoolSchedule } from '../../services/schedule/school';
 import {
+	getMySchedule,
+	getScheduleForTarget,
+} from '../../services/schedule/queries';
+import {
+	cancelLesson,
+	cancelOwnLesson,
+} from '../../services/lesson/cancelLessons';
+import { updateDrivingSchoolForOwner } from '../../services/driving-school/commands';
+import {
 	CourseKind,
 	EventStatus,
 	EventType,
@@ -9,7 +18,7 @@ import {
 	VehicleAvailabilityStatus,
 } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPrisma } from '../../lib/prisma';
 import {
 	polishLocalDateTimeToDate,
@@ -1083,6 +1092,154 @@ describe('schedule write hardening with PostgreSQL', () => {
 		expect(
 			results.filter((result) => result.status === 'rejected'),
 		).toHaveLength(1);
+	});
+
+	it('applies school notice to existing student bookings, protects moved lessons and frees the cancelled slot', async () => {
+		const date = addDays(testDate, 15);
+		const student = { id: ids.studentUserId, role: Role.STUDENT };
+		const scheduleRange = { dateFrom: date, dateTo: date };
+		const { lesson } = await bookLesson(
+			actor,
+			lessonPayload('10:00', '11:00', { date }),
+		);
+		const initialPeriod = {
+			expectedStartTime: lesson.startTime,
+			expectedEndTime: lesson.endTime,
+		};
+		const movedPeriod = {
+			expectedStartTime: iso('11:00', date),
+			expectedEndTime: iso('12:00', date),
+		};
+		try {
+			await updateDrivingSchoolForOwner(actor.id, ids.schoolId, {
+				studentCancellationNoticeHours: 720,
+			});
+			const { items } = await getMySchedule(student, scheduleRange);
+			expect(items.find((i) => i.id === lesson.id)).toMatchObject({
+				studentCancellation: { noticeHours: 720, allowed: false },
+			});
+			await expect(
+				cancelOwnLesson(student, lesson.id, initialPeriod),
+			).rejects.toMatchObject({
+				statusCode: 409,
+				code: 'CANCELLATION_DEADLINE_PASSED',
+			});
+			await updateDrivingSchoolForOwner(actor.id, ids.schoolId, {
+				studentCancellationNoticeHours: 0,
+			});
+			await updateLesson(actor, lesson.id, {
+				startTime: movedPeriod.expectedStartTime,
+				endTime: movedPeriod.expectedEndTime,
+			});
+			await expect(
+				cancelOwnLesson(student, lesson.id, initialPeriod),
+			).rejects.toMatchObject({
+				statusCode: 409,
+				code: 'LESSON_CHANGED',
+				publicDetails: {
+					currentStartTime: movedPeriod.expectedStartTime,
+					currentEndTime: movedPeriod.expectedEndTime,
+				},
+			});
+			expect(
+				await prisma.lesson.findUnique({ where: { id: lesson.id } }),
+			).toMatchObject({
+				status: 'SCHEDULED',
+				startTime: instant('11:00', date),
+			});
+			const cancellations = await Promise.allSettled([
+				cancelOwnLesson(student, lesson.id, movedPeriod),
+				cancelOwnLesson(student, lesson.id, movedPeriod),
+			]);
+			expect(
+				cancellations.filter((c) => c.status === 'fulfilled'),
+			).toHaveLength(1);
+			expect(
+				cancellations.find((c) => c.status === 'rejected'),
+			).toMatchObject({
+				reason: { statusCode: 409, code: 'LESSON_ALREADY_CANCELLED' },
+			});
+			const { lesson: replacement } = await bookLesson(
+				actor,
+				lessonPayload('11:00', '12:00', { date }),
+			);
+			await updateDrivingSchoolForOwner(actor.id, ids.schoolId, {
+				studentCancellationNoticeHours: 720,
+			});
+			await cancelLesson(actor, replacement.id);
+			const history = await getScheduleForTarget(actor, {
+				...scheduleRange,
+				studentId: ids.studentId,
+				schoolId: ids.schoolId,
+				includeCancelled: 'true',
+			});
+			expect(history.items.find((i) => i.id === lesson.id)).toMatchObject(
+				{
+					status: 'CANCELLED',
+					cancellation: {
+						at: expect.any(String),
+						by: { firstName: 'First', lastName: 'Student' },
+					},
+				},
+			);
+			expect(
+				history.items.find((i) => i.id === replacement.id),
+			).toMatchObject({
+				status: 'CANCELLED',
+				cancellation: {
+					at: expect.any(String),
+					by: { firstName: 'Hardening', lastName: 'Manager' },
+				},
+			});
+			expect(
+				(await getMySchedule(student, scheduleRange)).items,
+			).toHaveLength(0);
+		} finally {
+			await updateDrivingSchoolForOwner(actor.id, ids.schoolId, {
+				studentCancellationNoticeHours: 0,
+			});
+		}
+	});
+
+	it('checks the server instant at confirmation and accepts a request exactly at the 24h deadline', async () => {
+		const date = addDays(testDate, 16);
+		const student = { id: ids.studentUserId, role: Role.STUDENT };
+		const { lesson } = await bookLesson(
+			actor,
+			lessonPayload('13:00', '14:00', { date }),
+		);
+		const expected = {
+			expectedStartTime: lesson.startTime,
+			expectedEndTime: lesson.endTime,
+		};
+		const deadline = Date.parse(lesson.startTime) - 24 * 3_600_000;
+		try {
+			await updateDrivingSchoolForOwner(actor.id, ids.schoolId, {
+				studentCancellationNoticeHours: 24,
+			});
+			vi.useFakeTimers({ toFake: ['Date'] });
+			vi.setSystemTime(deadline + 1000);
+			await expect(
+				cancelOwnLesson(student, lesson.id, expected),
+			).rejects.toMatchObject({
+				statusCode: 409,
+				code: 'CANCELLATION_DEADLINE_PASSED',
+			});
+			vi.setSystemTime(deadline);
+			await cancelOwnLesson(student, lesson.id, expected);
+			expect(
+				await prisma.lesson.findUnique({ where: { id: lesson.id } }),
+			).toMatchObject({
+				status: 'CANCELLED',
+				cancelledAt: new Date(deadline),
+				cancelledByUserId: student.id,
+			});
+		} finally {
+			vi.useRealTimers();
+			await updateDrivingSchoolForOwner(actor.id, ids.schoolId, {
+				studentCancellationNoticeHours: 0,
+			});
+		}
 	});
 
 	it('allows exactly one concurrent lesson or event for the same resources', async () => {

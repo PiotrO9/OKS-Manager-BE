@@ -9,6 +9,7 @@ import { resolveStudentSchoolByProfileId } from '../students/schoolResolver';
 import { assertActorCanReadSchoolSchedule } from './access';
 import { assertActorCanManageAvailability } from '../instructor-availability.service';
 import { buildDateRangeWhere } from './dateRange';
+import { studentCancellationPolicy } from '../lesson/studentCancellationPolicy';
 import { eventInclude, lessonInclude } from './includes';
 import { mapInstructorEvent, mapLesson, mergeScheduleItems } from './mappers';
 import type {
@@ -90,7 +91,23 @@ export async function getMySchedule(
 		const [lessonRows, eventRows] = await Promise.all([
 			prisma.lesson.findMany({
 				where: { ...where, studentId: profile.id },
-				include: lessonInclude,
+				include: {
+					...lessonInclude,
+					course: {
+						select: {
+							...lessonInclude.course.select,
+							school: {
+								select: {
+									settings: {
+										select: {
+											studentCancellationNoticeHours: true,
+										},
+									},
+								},
+							},
+						},
+					},
+				},
 				orderBy: { startTime: 'asc' },
 			}),
 			prisma.instructorEvent.findMany({
@@ -103,13 +120,25 @@ export async function getMySchedule(
 				orderBy: { startTime: 'asc' },
 			}),
 		]);
-		const lessonItems = lessonRows.map((lessonRow) =>
-			mapLesson(lessonRow as LessonRow, {
+		const now = new Date();
+		const lessonItems = lessonRows.map((lessonRow) => ({
+			...mapLesson(lessonRow as LessonRow, {
 				includeInstructor: true,
 				includeStudent: false,
 				includeRating: true,
 			}),
-		);
+			...(lessonRow.lessonType === 'PRACTICE' &&
+			lessonRow.status === 'SCHEDULED'
+				? {
+						studentCancellation: studentCancellationPolicy(
+							lessonRow.startTime,
+							lessonRow.course.school.settings
+								?.studentCancellationNoticeHours ?? 0,
+							now,
+						),
+					}
+				: {}),
+		}));
 		const eventItems = eventRows.map((eventRow) =>
 			mapInstructorEvent(eventRow as EventRow, {
 				includeInstructor: true,
@@ -196,14 +225,21 @@ export async function getScheduleForTarget(
 		(await resolveStudentSchoolByProfileId(query.studentId!));
 	await assertActorCanReadSchoolSchedule(actor, schoolId);
 
+	const history = query.includeCancelled === 'true';
 	const [lessonRows, eventRows] = await Promise.all([
 		prisma.lesson.findMany({
 			where: {
-				...where,
+				...buildDateRangeWhere(query.dateFrom, query.dateTo, !history),
+				deletedAt: null,
 				studentId: query.studentId!,
 				course: { schoolId, deletedAt: null },
 			},
-			include: lessonInclude,
+			include: {
+				...lessonInclude,
+				cancelledBy: history && {
+					select: { firstName: true, lastName: true },
+				},
+			},
 			orderBy: { startTime: 'asc' },
 		}),
 		prisma.instructorEvent.findMany({
@@ -218,12 +254,19 @@ export async function getScheduleForTarget(
 			orderBy: { startTime: 'asc' },
 		}),
 	]);
-	const lessonItems = lessonRows.map((lessonRow) =>
-		mapLesson(lessonRow as LessonRow, {
+	const lessonItems = lessonRows.map((lessonRow) => ({
+		...mapLesson(lessonRow as LessonRow, {
 			includeInstructor: true,
 			includeStudent: false,
 		}),
-	);
+		...(history &&
+			lessonRow.status === 'CANCELLED' && {
+				cancellation: {
+					at: lessonRow.cancelledAt?.toISOString() ?? null,
+					by: lessonRow.cancelledBy ?? null,
+				},
+			}),
+	}));
 	const eventItems = eventRows.map((eventRow) =>
 		mapInstructorEvent(eventRow as EventRow, {
 			includeInstructor: true,

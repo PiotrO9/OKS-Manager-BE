@@ -1,4 +1,5 @@
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
+import { cancelOwnLessonBodySchema } from '../../schemas/lesson.schemas';
 import {
 	bookLessonBodySchema,
 	bookOwnLessonBodySchema,
@@ -170,10 +171,16 @@ export function registerLessonPaths(registry: OpenAPIRegistry): void {
 		tags: ['Lessons'],
 		summary: 'Anulowanie wlasnej jazdy praktycznej (STUDENT)',
 		description:
-			'Ustawia status CANCELLED dla zaplanowanej lekcji praktycznej zalogowanego kursanta. Backend bierze kursanta z tokenu i nie przyjmuje body.',
+			'Odwołuje jazdę kursanta po sprawdzeniu terminu w formularzu i aktualnych zasad szkoły. Zapisuje autora i czas odwołania.',
 		security: [{ bearerAuth: [] }],
 		request: {
 			params: lessonRatingParamsSchema,
+			body: {
+				required: true,
+				content: {
+					'application/json': { schema: cancelOwnLessonBodySchema },
+				},
+			},
 		},
 		responses: stdBearerResponses({
 			200: okDataSchema(
@@ -184,6 +191,9 @@ export function registerLessonPaths(registry: OpenAPIRegistry): void {
 				'Lekcja nie jest jazda praktyczna albo nie mozna jej anulowac',
 			),
 			403: clientError('Lekcja nie nalezy do zalogowanego kursanta'),
+			409: clientError(
+				'CANCELLATION_DEADLINE_PASSED, LESSON_ALREADY_CANCELLED lub LESSON_CHANGED z details.currentStartTime i details.currentEndTime (ISO UTC)',
+			),
 			404: clientError('Lekcja nie znaleziona'),
 		}),
 	});

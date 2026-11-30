@@ -3,7 +3,16 @@ import type { EventStatus, EventType, LessonType, Role } from '@prisma/client';
 export type ScheduleActor = { id: string; role: Role };
 
 export type ScheduleLessonItemDto = {
+	cancellation?: {
+		at: string | null;
+		by: { firstName: string; lastName: string } | null;
+	};
 	kind: 'lesson';
+	studentCancellation?: {
+		deadline: string;
+		noticeHours: number;
+		allowed: boolean;
+	};
 	id: string;
 	type: LessonType;
 	status: string;

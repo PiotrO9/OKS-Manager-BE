@@ -4,6 +4,8 @@ import { cancelOwnLesson } from '../../services/lesson.service';
 
 const { prismaMock } = vi.hoisted(() => ({
 	prismaMock: {
+		$transaction: vi.fn(),
+		$queryRaw: vi.fn(),
 		lesson: {
 			findFirst: vi.fn(),
 			update: vi.fn(),
@@ -37,6 +39,10 @@ const actor = {
 	role: Role.STUDENT,
 };
 const lessonId = '22222222-2222-4222-8222-222222222222';
+const snapshot = {
+	expectedStartTime: '2099-06-20T08:00:00.000Z',
+	expectedEndTime: '2099-06-20T09:00:00.000Z',
+};
 const courseId = '33333333-3333-4333-8333-333333333333';
 const studentProfileId = '44444444-4444-4444-8444-444444444444';
 const otherStudentProfileId = '55555555-5555-4555-8555-555555555555';
@@ -64,6 +70,8 @@ function mockLesson(
 	prismaMock.lesson.findFirst.mockResolvedValue({
 		id: lessonId,
 		studentId: overrides.studentId ?? studentProfileId,
+		endTime: new Date(snapshot.expectedEndTime),
+		course: { school: { settings: null } },
 		lessonType: overrides.lessonType ?? LessonType.PRACTICE,
 		status: overrides.status ?? LessonStatus.SCHEDULED,
 		startTime: overrides.startTime ?? new Date('2099-06-20T08:00:00.000Z'),
@@ -90,6 +98,9 @@ function mockCancelledLessonUpdate() {
 describe('cancelOwnLesson', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		prismaMock.$transaction.mockImplementation((operation) =>
+			operation(prismaMock),
+		);
 	});
 
 	it('cancels the authenticated student scheduled practice lesson', async () => {
@@ -97,7 +108,9 @@ describe('cancelOwnLesson', () => {
 		mockLesson();
 		mockCancelledLessonUpdate();
 
-		await expect(cancelOwnLesson(actor, lessonId)).resolves.toMatchObject({
+		await expect(
+			cancelOwnLesson(actor, lessonId, snapshot),
+		).resolves.toMatchObject({
 			lesson: {
 				id: lessonId,
 				studentId: studentProfileId,
@@ -113,18 +126,25 @@ describe('cancelOwnLesson', () => {
 					studentId: studentProfileId,
 					lessonType: LessonType.PRACTICE,
 					status: LessonStatus.SCHEDULED,
-					startTime: expect.objectContaining({
-						gt: expect.any(Date),
-					}),
+					startTime: new Date(snapshot.expectedStartTime),
+					endTime: new Date(snapshot.expectedEndTime),
 				}),
-				data: { status: LessonStatus.CANCELLED },
+				data: {
+					status: LessonStatus.CANCELLED,
+					cancelledAt: expect.any(Date),
+					cancelledByUserId: actor.id,
+				},
 			}),
 		);
 	});
 
 	it('rejects non-student actors', async () => {
 		await expect(
-			cancelOwnLesson({ id: actor.id, role: Role.MANAGER }, lessonId),
+			cancelOwnLesson(
+				{ id: actor.id, role: Role.MANAGER },
+				lessonId,
+				snapshot,
+			),
 		).rejects.toMatchObject({ statusCode: 403 });
 
 		expect(prismaMock.user.findUnique).not.toHaveBeenCalled();
@@ -140,7 +160,9 @@ describe('cancelOwnLesson', () => {
 			studentProfile: null,
 		});
 
-		await expect(cancelOwnLesson(actor, lessonId)).rejects.toMatchObject({
+		await expect(
+			cancelOwnLesson(actor, lessonId, snapshot),
+		).rejects.toMatchObject({
 			statusCode: 400,
 		});
 
@@ -151,7 +173,9 @@ describe('cancelOwnLesson', () => {
 		mockStudentProfile();
 		prismaMock.lesson.findFirst.mockResolvedValue(null);
 
-		await expect(cancelOwnLesson(actor, lessonId)).rejects.toMatchObject({
+		await expect(
+			cancelOwnLesson(actor, lessonId, snapshot),
+		).rejects.toMatchObject({
 			statusCode: 404,
 		});
 
@@ -162,7 +186,9 @@ describe('cancelOwnLesson', () => {
 		mockStudentProfile();
 		mockLesson({ studentId: otherStudentProfileId });
 
-		await expect(cancelOwnLesson(actor, lessonId)).rejects.toMatchObject({
+		await expect(
+			cancelOwnLesson(actor, lessonId, snapshot),
+		).rejects.toMatchObject({
 			statusCode: 403,
 		});
 
@@ -173,7 +199,9 @@ describe('cancelOwnLesson', () => {
 		mockStudentProfile();
 		mockLesson({ lessonType: LessonType.THEORY });
 
-		await expect(cancelOwnLesson(actor, lessonId)).rejects.toMatchObject({
+		await expect(
+			cancelOwnLesson(actor, lessonId, snapshot),
+		).rejects.toMatchObject({
 			statusCode: 400,
 			message: 'Only practice lessons can be cancelled',
 		});
@@ -183,7 +211,9 @@ describe('cancelOwnLesson', () => {
 		mockStudentProfile();
 		mockLesson({ status: LessonStatus.COMPLETED });
 
-		await expect(cancelOwnLesson(actor, lessonId)).rejects.toMatchObject({
+		await expect(
+			cancelOwnLesson(actor, lessonId, snapshot),
+		).rejects.toMatchObject({
 			statusCode: 400,
 			message: 'Cannot cancel a completed lesson',
 		});
@@ -193,8 +223,11 @@ describe('cancelOwnLesson', () => {
 		mockStudentProfile();
 		mockLesson({ status: LessonStatus.CANCELLED });
 
-		await expect(cancelOwnLesson(actor, lessonId)).rejects.toMatchObject({
-			statusCode: 400,
+		await expect(
+			cancelOwnLesson(actor, lessonId, snapshot),
+		).rejects.toMatchObject({
+			statusCode: 409,
+			code: 'LESSON_ALREADY_CANCELLED',
 			message: 'Lesson is already cancelled',
 		});
 	});
@@ -203,22 +236,29 @@ describe('cancelOwnLesson', () => {
 		mockStudentProfile();
 		mockLesson({ startTime: new Date('2000-01-01T08:00:00.000Z') });
 
-		await expect(cancelOwnLesson(actor, lessonId)).rejects.toMatchObject({
-			statusCode: 400,
-			message: 'Cannot cancel a lesson that has already started',
+		await expect(
+			cancelOwnLesson(actor, lessonId, {
+				...snapshot,
+				expectedStartTime: '2000-01-01T08:00:00.000Z',
+			}),
+		).rejects.toMatchObject({
+			statusCode: 409,
+			code: 'CANCELLATION_DEADLINE_PASSED',
 		});
 
 		expect(prismaMock.lesson.updateManyAndReturn).not.toHaveBeenCalled();
 	});
 
-	it('rejects when the lesson becomes non-cancellable before the atomic update', async () => {
+	it('rejects when the current school policy prevents the write', async () => {
 		mockStudentProfile();
 		mockLesson();
 		prismaMock.lesson.updateManyAndReturn.mockResolvedValue([]);
 
-		await expect(cancelOwnLesson(actor, lessonId)).rejects.toMatchObject({
-			statusCode: 400,
-			message: 'Lesson is no longer cancellable',
+		await expect(
+			cancelOwnLesson(actor, lessonId, snapshot),
+		).rejects.toMatchObject({
+			statusCode: 409,
+			code: 'CANCELLATION_DEADLINE_PASSED',
 		});
 	});
 });

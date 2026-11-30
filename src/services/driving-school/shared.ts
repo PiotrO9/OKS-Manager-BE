@@ -3,6 +3,7 @@ import type { CourseKind, CourseType } from '@prisma/client';
 export const settingsIncludeOffered = {
 	select: {
 		enabledCourseKinds: true,
+		studentCancellationNoticeHours: true,
 		offeredCourseTypes: { select: { id: true, code: true, name: true } },
 	},
 } as const;
@@ -10,6 +11,7 @@ export const settingsIncludeOffered = {
 type OfferedCourseType = Pick<CourseType, 'id' | 'code' | 'name'>;
 type SchoolSettingsProjection = {
 	enabledCourseKinds: CourseKind[];
+	studentCancellationNoticeHours: number;
 	offeredCourseTypes: OfferedCourseType[];
 } | null;
 
@@ -21,6 +23,8 @@ export function mapSchoolWithOfferedSettings<
 	return {
 		...rest,
 		enabledCourseKinds: settings?.enabledCourseKinds ?? [],
+		studentCancellationNoticeHours:
+			settings?.studentCancellationNoticeHours ?? 0,
 		offeredCourseTypes: settings?.offeredCourseTypes ?? [],
 	};
 }
