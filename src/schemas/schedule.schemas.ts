@@ -49,6 +49,7 @@ export const scheduleMeQuerySchema = z
 	});
 
 export const schoolScheduleQuerySchema = scheduleMeQuerySchema.safeExtend({
+	includeInstructorDetails: z.literal('true').optional(),
 	schoolId: z.string().regex(UUID_PARAM_RE),
 	dateFrom: scheduleDateSchema,
 	dateTo: scheduleDateSchema,
