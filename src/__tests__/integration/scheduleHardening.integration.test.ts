@@ -466,6 +466,28 @@ describe('schedule write hardening with PostgreSQL', () => {
 				event.id,
 			]);
 			expect(result.instructors).toHaveLength(2);
+			expect(result.instructors[0]).not.toHaveProperty('userId');
+			const detailed = await getSchoolSchedule(actor, {
+				...q,
+				includeInstructorDetails: 'true',
+			});
+			expect(
+				detailed.instructors.find((i) => i.id === ids.instructorId),
+			).toMatchObject({ userId: ids.instructorUserId, avatarUrl: null });
+			const secondSchool = await getSchoolSchedule(
+				{ id: ids.foreignManagerUserId, role: Role.MANAGER },
+				{
+					...q,
+					schoolId: ids.foreignSchoolId,
+					includeInstructorDetails: 'true',
+				},
+			);
+			expect(secondSchool.instructors.map((i) => i.userId)).toEqual([
+				ids.foreignInstructorUserId,
+			]);
+			expect(secondSchool.items.map((i) => i.instructor?.id)).toEqual([
+				ids.foreignInstructorId,
+			]);
 			expect(
 				result.instructors.find(
 					(row) => row.id === ids.secondInstructorId,

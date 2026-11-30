@@ -14,7 +14,13 @@ export async function getSchoolSchedule(
 		schoolId,
 		dateFrom,
 		dateTo,
-	}: { schoolId: string; dateFrom: string; dateTo: string },
+		includeInstructorDetails,
+	}: {
+		schoolId: string;
+		dateFrom: string;
+		dateTo: string;
+		includeInstructorDetails?: 'true';
+	},
 ) {
 	if (actor.role !== Role.MANAGER && actor.role !== Role.ADMIN) {
 		throw AppError.forbidden('Forbidden');
@@ -37,7 +43,18 @@ export async function getSchoolSchedule(
 						select: {
 							id: true,
 							user: {
-								select: { firstName: true, lastName: true },
+								select: {
+									firstName: true,
+									lastName: true,
+									...(includeInstructorDetails
+										? {
+												id: true,
+												profile: {
+													select: { avatarUrl: true },
+												},
+											}
+										: {}),
+								},
 							},
 							...(day
 								? {
@@ -69,7 +86,19 @@ export async function getSchoolSchedule(
 		let absence: 'leave' | 'day_off' | undefined;
 		if (day && instructor.leaves?.length) absence = 'leave';
 		else if (day && instructor.workingHours?.length) absence = 'day_off';
-		return { id: instructor.id, ...instructor.user, absence };
+		const { firstName, lastName } = instructor.user;
+		return {
+			id: instructor.id,
+			firstName,
+			lastName,
+			absence,
+			...(includeInstructorDetails
+				? {
+						userId: instructor.user.id,
+						avatarUrl: instructor.user.profile?.avatarUrl ?? null,
+					}
+				: {}),
+		};
 	});
 	const ids = instructors.map((row) => row.id);
 	if (!ids.length) return { instructors, items: [], failedInstructorIds: [] };
