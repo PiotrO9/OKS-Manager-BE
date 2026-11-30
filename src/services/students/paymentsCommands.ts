@@ -1,7 +1,10 @@
 import { Prisma, Role } from '@prisma/client';
 import { getPrisma } from '../../lib/prisma';
 import { AppError } from '../../lib/http/AppError';
-import { resolveStudentPaymentSchool } from './paymentsAccess';
+import {
+	resolvePaymentEnrollment,
+	type PaymentResource,
+} from './paymentsAccess';
 import { parseDateOnly } from './paymentsMappers';
 import { listStudentPayments } from './paymentsQueries';
 import type {
@@ -18,23 +21,27 @@ async function mutateStudentPayment(
 	actorId: string,
 	actorRole: Role,
 	studentUserId: string,
-	resource: { paymentPlanId: string } | { paymentId: string },
+	resource: PaymentResource,
 	requestedSchoolId: string | undefined,
-	mutate: (tx: Prisma.TransactionClient) => Promise<unknown>,
+	mutate: (
+		tx: Prisma.TransactionClient,
+		courseParticipantId: string,
+	) => Promise<unknown>,
 ): Promise<StudentPaymentsDto> {
 	if (actorRole !== Role.MANAGER) throw AppError.forbidden('Forbidden');
 	return prisma.$transaction(async (tx) => {
 		// Match the user lock taken by transfers and account mutations.
 		await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentUserId}::uuid FOR UPDATE`;
-		const schoolId = await resolveStudentPaymentSchool(
-			tx,
-			actorId,
-			actorRole,
-			studentUserId,
-			resource,
-			requestedSchoolId,
-		);
-		await mutate(tx);
+		const { schoolId, courseParticipantId } =
+			await resolvePaymentEnrollment(
+				tx,
+				actorId,
+				actorRole,
+				studentUserId,
+				resource,
+				requestedSchoolId,
+			);
+		await mutate(tx, courseParticipantId);
 		return listStudentPayments(
 			actorId,
 			actorRole,
@@ -57,9 +64,10 @@ export async function createStudentPaymentForManager(
 		studentUserId,
 		{ paymentPlanId: input.paymentPlanId },
 		input.schoolId,
-		(tx) =>
+		(tx, courseParticipantId) =>
 			tx.payment.create({
 				data: {
+					courseParticipantId,
 					paymentPlanId: input.paymentPlanId,
 					amount: new Prisma.Decimal(input.amount),
 					dueDate: parseDateOnly(input.dueDate),
@@ -68,6 +76,19 @@ export async function createStudentPaymentForManager(
 				},
 			}),
 	);
+}
+
+async function updateOwnedPayment(
+	tx: Prisma.TransactionClient,
+	paymentId: string,
+	courseParticipantId: string,
+	data: Prisma.PaymentUpdateManyMutationInput,
+) {
+	const result = await tx.payment.updateMany({
+		where: { id: paymentId, courseParticipantId },
+		data,
+	});
+	if (!result.count) throw AppError.notFound('Payment not found');
 }
 
 export async function updateStudentPaymentForManager(
@@ -83,18 +104,27 @@ export async function updateStudentPaymentForManager(
 		studentUserId,
 		{ paymentId },
 		input.schoolId,
-		(tx) =>
-			tx.payment.update({
-				where: { id: paymentId },
-				data: {
-					...(input.dueDate !== undefined
-						? { dueDate: parseDateOnly(input.dueDate) }
-						: {}),
-					...(input.method !== undefined
-						? { method: input.method ?? null }
-						: {}),
-				},
-			}),
+		async (tx, courseParticipantId) => {
+			if (input.assignToStudent) {
+				const result = await tx.payment.updateMany({
+					where: { id: paymentId, courseParticipantId: null },
+					data: { courseParticipantId },
+				});
+				if (!result.count)
+					throw AppError.conflict(
+						'Rata została już przypisana. Odśwież listę płatności.',
+					);
+				return;
+			}
+			await updateOwnedPayment(tx, paymentId, courseParticipantId, {
+				...(input.dueDate !== undefined
+					? { dueDate: parseDateOnly(input.dueDate) }
+					: {}),
+				...(input.method !== undefined
+					? { method: input.method ?? null }
+					: {}),
+			});
+		},
 	);
 }
 
@@ -111,13 +141,10 @@ export async function markStudentPaymentPaidForManager(
 		studentUserId,
 		{ paymentId },
 		input.schoolId,
-		(tx) =>
-			tx.payment.update({
-				where: { id: paymentId },
-				data: {
-					status: 'PAID',
-					paidAt: parseDateOnly(input.paidAt) ?? new Date(),
-				},
+		(tx, courseParticipantId) =>
+			updateOwnedPayment(tx, paymentId, courseParticipantId, {
+				status: 'PAID',
+				paidAt: parseDateOnly(input.paidAt) ?? new Date(),
 			}),
 	);
 }
@@ -135,10 +162,10 @@ export async function markStudentPaymentUnpaidForManager(
 		studentUserId,
 		{ paymentId },
 		input.schoolId,
-		(tx) =>
-			tx.payment.update({
-				where: { id: paymentId },
-				data: { status: 'PENDING', paidAt: null },
+		(tx, courseParticipantId) =>
+			updateOwnedPayment(tx, paymentId, courseParticipantId, {
+				status: 'PENDING',
+				paidAt: null,
 			}),
 	);
 }

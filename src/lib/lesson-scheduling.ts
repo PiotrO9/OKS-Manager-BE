@@ -17,7 +17,7 @@ export async function getCoursePracticePackageBalance(
 	studentProfileId: string,
 	totalHours: number,
 	excludeLessonId?: string,
-): Promise<{ bookedMinutes: number; remainingMinutes: number }> {
+) {
 	const rows = await db.lesson.findMany({
 		where: {
 			courseId,
@@ -27,17 +27,30 @@ export async function getCoursePracticePackageBalance(
 			status: { not: LessonStatus.CANCELLED },
 			...(excludeLessonId ? { id: { not: excludeLessonId } } : {}),
 		},
-		select: { startTime: true, endTime: true },
+		select: { startTime: true, endTime: true, status: true },
 	});
-	const bookedMinutes = rows.reduce(
-		(total, row) =>
-			total +
-			Math.round(
-				(row.endTime.getTime() - row.startTime.getTime()) / 60_000,
-			),
-		0,
-	);
+	const now = Date.now();
+	let completedMinutes = 0;
+	let scheduledMinutes = 0;
+	let pendingSettlementMinutes = 0;
+	for (const row of rows) {
+		const minutes = Math.round(
+			(row.endTime.getTime() - row.startTime.getTime()) / 60_000,
+		);
+		if (row.status === LessonStatus.COMPLETED) {
+			completedMinutes += minutes;
+		} else if (row.endTime.getTime() > now) {
+			scheduledMinutes += minutes;
+		} else {
+			pendingSettlementMinutes += minutes;
+		}
+	}
+	const bookedMinutes =
+		completedMinutes + scheduledMinutes + pendingSettlementMinutes;
 	return {
+		completedMinutes,
+		scheduledMinutes,
+		pendingSettlementMinutes,
 		bookedMinutes,
 		remainingMinutes: Math.max(0, totalHours * 60 - bookedMinutes),
 	};

@@ -13,6 +13,8 @@ const prisma = getPrisma();
 export interface BookingOptionsQuery {
 	schoolId: string;
 	instructorIds: string[];
+	studentUserId?: string;
+	courseId?: string;
 	q: string;
 	page: number;
 	limit: number;
@@ -54,6 +56,7 @@ export async function getLessonBookingOptions(
 	}
 
 	const eligibleCourse: Prisma.CourseWhereInput = {
+		...(query.courseId && { id: query.courseId }),
 		schoolId: query.schoolId,
 		deletedAt: null,
 		status: 'active',
@@ -83,6 +86,7 @@ export async function getLessonBookingOptions(
 				]
 			: [];
 	const where: Prisma.StudentProfileWhereInput = {
+		...(query.studentUserId && { userId: query.studentUserId }),
 		studentSchools: { some: { schoolId: query.schoolId } },
 		user: {
 			role: Role.STUDENT,

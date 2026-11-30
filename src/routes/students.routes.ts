@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
 	assignStudentToCourse,
 	createStudentPayment,
+	getPracticeSummary,
 	getStudentDetail,
 	getStudentEvents,
 	getStudentPayments,
@@ -110,6 +111,13 @@ function createStudentsRouter() {
 		authMiddleware,
 		requireMinRole('INSTRUCTOR'),
 		asyncHandler(assignStudentToCourse),
+	);
+
+	router.get(
+		'/:userId/courses/:courseId/practice-summary',
+		authMiddleware,
+		requireMinRole('MANAGER'),
+		asyncHandler(getPracticeSummary),
 	);
 
 	router.patch(

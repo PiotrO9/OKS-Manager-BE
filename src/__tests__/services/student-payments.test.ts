@@ -1,3 +1,4 @@
+import { updateStudentPaymentBodySchema } from '../../lib/validation/studentSchemas';
 import { PaymentStatus, Role } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -5,6 +6,7 @@ import {
 	listPaymentsForCurrentUser,
 	listStudentPayments,
 	markStudentPaymentPaidForManager,
+	updateStudentPaymentForManager,
 } from '../../services/students.service';
 
 const { prismaMock } = vi.hoisted(() => ({
@@ -13,6 +15,7 @@ const { prismaMock } = vi.hoisted(() => ({
 		$queryRaw: vi.fn(),
 		studentSchool: { findMany: vi.fn() },
 		courseParticipant: {
+			findFirst: vi.fn(),
 			findMany: vi.fn(),
 		},
 		drivingSchool: {
@@ -24,13 +27,9 @@ const { prismaMock } = vi.hoisted(() => ({
 		studentProfile: {
 			findFirst: vi.fn(),
 		},
-		paymentPlan: {
-			findFirst: vi.fn(),
-		},
 		payment: {
 			create: vi.fn(),
-			findFirst: vi.fn(),
-			update: vi.fn(),
+			updateMany: vi.fn(),
 		},
 	},
 }));
@@ -45,6 +44,8 @@ const studentProfileId = '33333333-3333-4333-8333-333333333333';
 const schoolId = '44444444-4444-4444-8444-444444444444';
 const paymentPlanId = '66666666-6666-4666-8666-666666666666';
 const paymentId = '77777777-7777-4777-8777-777777777777';
+
+const enrollmentId = '88888888-8888-4888-8888-888888888888';
 
 function amount(value: string) {
 	return { toString: () => value };
@@ -62,6 +63,7 @@ function courseParticipantRow() {
 					payments: [
 						{
 							id: 'paid-latest',
+							courseParticipantId: 'participant-1',
 							amount: amount('1200.00'),
 							status: PaymentStatus.PAID,
 							dueDate: new Date('2026-06-10T00:00:00.000Z'),
@@ -71,6 +73,7 @@ function courseParticipantRow() {
 						},
 						{
 							id: 'pending-middle',
+							courseParticipantId: 'participant-1',
 							amount: amount('500.00'),
 							status: PaymentStatus.PENDING,
 							dueDate: new Date('2026-06-15T00:00:00.000Z'),
@@ -80,6 +83,7 @@ function courseParticipantRow() {
 						},
 						{
 							id: 'failed-oldest',
+							courseParticipantId: 'participant-1',
 							amount: amount('300.00'),
 							status: PaymentStatus.FAILED,
 							dueDate: null,
@@ -109,16 +113,12 @@ describe('student payments service', () => {
 			id: studentProfileId,
 		});
 		prismaMock.courseParticipant.findMany.mockResolvedValue([]);
-		prismaMock.paymentPlan.findFirst.mockResolvedValue({
-			id: paymentPlanId,
+		prismaMock.courseParticipant.findFirst.mockResolvedValue({
+			id: enrollmentId,
 			course: { schoolId },
 		});
-		prismaMock.payment.findFirst.mockResolvedValue({
-			id: paymentId,
-			paymentPlan: { course: { schoolId } },
-		});
 		prismaMock.payment.create.mockResolvedValue({ id: paymentId });
-		prismaMock.payment.update.mockResolvedValue({ id: paymentId });
+		prismaMock.payment.updateMany.mockResolvedValue({ count: 1 });
 	});
 
 	it('returns student payments sorted newest first with UI statuses', async () => {
@@ -136,6 +136,7 @@ describe('student payments service', () => {
 		expect(result.payments).toEqual([
 			{
 				id: 'paid-latest',
+				unassigned: false,
 				courseId: '55555555-5555-4555-8555-555555555555',
 				courseName: 'Kurs B',
 				paymentPlanId: '66666666-6666-4666-8666-666666666666',
@@ -149,6 +150,7 @@ describe('student payments service', () => {
 			},
 			{
 				id: 'pending-middle',
+				unassigned: false,
 				courseId: '55555555-5555-4555-8555-555555555555',
 				courseName: 'Kurs B',
 				paymentPlanId: '66666666-6666-4666-8666-666666666666',
@@ -162,6 +164,7 @@ describe('student payments service', () => {
 			},
 			{
 				id: 'failed-oldest',
+				unassigned: false,
 				courseId: '55555555-5555-4555-8555-555555555555',
 				courseName: 'Kurs B',
 				paymentPlanId: '66666666-6666-4666-8666-666666666666',
@@ -204,6 +207,63 @@ describe('student payments service', () => {
 				currency: 'PLN',
 			},
 		});
+	});
+
+	it('keeps plan currencies separate when there is no past-due installment', async () => {
+		const row = courseParticipantRow();
+		const plan = row.course.paymentPlans[0]!;
+		plan.payments = plan.payments.filter(
+			(payment) => payment.status === PaymentStatus.PAID,
+		);
+		row.course.paymentPlans.push({
+			id: 'euro-plan',
+			currency: 'EUR',
+			payments: [],
+		});
+		prismaMock.courseParticipant.findMany.mockResolvedValue([row]);
+		const { summary } = await listStudentPayments(
+			actorId,
+			Role.MANAGER,
+			studentUserId,
+			{ schoolId },
+		);
+		expect(summary.schoolOverdue).toEqual([
+			{ amount: '0.00', currency: 'EUR' },
+			{ amount: '0.00', currency: 'PLN' },
+		]);
+		expect(summary.byCurrency).toEqual([
+			expect.objectContaining({ paidAmount: '0.00', currency: 'EUR' }),
+			expect.objectContaining({ paidAmount: '1200.00', currency: 'PLN' }),
+		]);
+	});
+
+	it('reports confirmed overdue installments separately in each currency', async () => {
+		const row = courseParticipantRow();
+		const plan = row.course.paymentPlans[0]!;
+		const overdue = {
+			...plan.payments[1]!,
+			dueDate: new Date('2000-01-01'),
+		};
+		plan.payments = [overdue];
+		row.course.paymentPlans.push({
+			...plan,
+			id: 'euro-plan',
+			currency: 'EUR',
+			payments: [
+				{ ...overdue, id: 'euro-installment', amount: amount('10.50') },
+			],
+		});
+		prismaMock.courseParticipant.findMany.mockResolvedValue([row]);
+		const { summary } = await listStudentPayments(
+			actorId,
+			Role.MANAGER,
+			studentUserId,
+			{ schoolId },
+		);
+		expect(summary.schoolOverdue).toEqual([
+			{ amount: '10.50', currency: 'EUR' },
+			{ amount: '500.00', currency: 'PLN' },
+		]);
 	});
 
 	it('returns empty payments for non-student roles on /me/payments helper', async () => {
@@ -316,20 +376,19 @@ describe('student payments service', () => {
 			},
 		);
 
-		expect(prismaMock.paymentPlan.findFirst).toHaveBeenCalledWith({
+		expect(prismaMock.courseParticipant.findFirst).toHaveBeenCalledWith({
 			where: {
-				id: paymentPlanId,
+				student: { userId: studentUserId, user: { deletedAt: null } },
 				course: {
 					deletedAt: null,
-					participants: {
-						some: { studentId: studentProfileId },
-					},
+					paymentPlans: { some: { id: paymentPlanId } },
 				},
 			},
 			select: { id: true, course: { select: { schoolId: true } } },
 		});
 		expect(prismaMock.payment.create).toHaveBeenCalledWith({
 			data: {
+				courseParticipantId: enrollmentId,
 				paymentPlanId,
 				amount: expect.any(Object),
 				dueDate: new Date('2026-08-01T00:00:00.000Z'),
@@ -348,27 +407,20 @@ describe('student payments service', () => {
 			{ schoolId, paidAt: '2026-08-02' },
 		);
 
-		expect(prismaMock.payment.findFirst).toHaveBeenCalledWith({
+		expect(prismaMock.courseParticipant.findFirst).toHaveBeenCalledWith({
 			where: {
-				id: paymentId,
-				paymentPlan: {
-					course: {
-						deletedAt: null,
-						participants: {
-							some: { studentId: studentProfileId },
-						},
+				student: { userId: studentUserId, user: { deletedAt: null } },
+				course: {
+					deletedAt: null,
+					paymentPlans: {
+						some: { payments: { some: { id: paymentId } } },
 					},
 				},
 			},
-			select: {
-				id: true,
-				paymentPlan: {
-					select: { course: { select: { schoolId: true } } },
-				},
-			},
+			select: { id: true, course: { select: { schoolId: true } } },
 		});
-		expect(prismaMock.payment.update).toHaveBeenCalledWith({
-			where: { id: paymentId },
+		expect(prismaMock.payment.updateMany).toHaveBeenCalledWith({
+			where: { id: paymentId, courseParticipantId: enrollmentId },
 			data: {
 				status: 'PAID',
 				paidAt: new Date('2026-08-02T00:00:00.000Z'),
@@ -387,8 +439,62 @@ describe('student payments service', () => {
 		expect(prismaMock.$transaction).toHaveBeenCalledOnce();
 		expect(prismaMock.$queryRaw).toHaveBeenCalledOnce();
 		expect(prismaMock.studentSchool.findMany).not.toHaveBeenCalled();
-		expect(prismaMock.payment.update).toHaveBeenCalledOnce();
+		expect(prismaMock.payment.updateMany).toHaveBeenCalledOnce();
 	});
+	it('claims a legacy installment using a conditional write without changing payment details', async () => {
+		const body = updateStudentPaymentBodySchema.parse({
+			assignToStudent: true,
+		});
+		expect(body).toEqual({ assignToStudent: true });
+		await updateStudentPaymentForManager(
+			actorId,
+			Role.MANAGER,
+			studentUserId,
+			paymentId,
+			body,
+		);
+		expect(prismaMock.payment.updateMany).toHaveBeenCalledWith({
+			where: { id: paymentId, courseParticipantId: null },
+			data: { courseParticipantId: enrollmentId },
+		});
+		expect(
+			updateStudentPaymentBodySchema.safeParse({
+				assignToStudent: true,
+				method: 'cash',
+			}).success,
+		).toBe(false);
+		expect(
+			updateStudentPaymentBodySchema.safeParse({ assignToStudent: false })
+				.success,
+		).toBe(false);
+	});
+
+	it('rejects a claim if the installment was already assigned', async () => {
+		prismaMock.payment.updateMany.mockResolvedValue({ count: 0 });
+		await expect(
+			updateStudentPaymentForManager(
+				actorId,
+				Role.MANAGER,
+				studentUserId,
+				paymentId,
+				{ assignToStudent: true },
+			),
+		).rejects.toMatchObject({ statusCode: 409 });
+	});
+
+	it('rejects changing another participant’s or an unassigned installment', async () => {
+		prismaMock.payment.updateMany.mockResolvedValue({ count: 0 });
+		await expect(
+			markStudentPaymentPaidForManager(
+				actorId,
+				Role.MANAGER,
+				studentUserId,
+				paymentId,
+				{},
+			),
+		).rejects.toMatchObject({ statusCode: 404 });
+	});
+
 	it('rejects a contradictory legacy school before any write', async () => {
 		await expect(
 			markStudentPaymentPaidForManager(
@@ -399,10 +505,10 @@ describe('student payments service', () => {
 				{ schoolId: actorId },
 			),
 		).rejects.toMatchObject({ statusCode: 404 });
-		expect(prismaMock.payment.update).not.toHaveBeenCalled();
+		expect(prismaMock.payment.updateMany).not.toHaveBeenCalled();
 	});
 	it('rejects a payment from a course in which the target is not a participant', async () => {
-		prismaMock.payment.findFirst.mockResolvedValue(null);
+		prismaMock.courseParticipant.findFirst.mockResolvedValue(null);
 		await expect(
 			markStudentPaymentPaidForManager(
 				actorId,
@@ -412,7 +518,7 @@ describe('student payments service', () => {
 				{},
 			),
 		).rejects.toMatchObject({ statusCode: 404 });
-		expect(prismaMock.payment.update).not.toHaveBeenCalled();
+		expect(prismaMock.payment.updateMany).not.toHaveBeenCalled();
 	});
 	it('rejects an unowned payment school before mutation', async () => {
 		prismaMock.drivingSchool.findFirst.mockResolvedValue(null);

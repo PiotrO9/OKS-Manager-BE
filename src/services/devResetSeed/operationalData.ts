@@ -375,6 +375,7 @@ export async function seedOperationalData(
 				schoolVehicles: courseVehicles,
 			});
 
+			const participantIds = participants.map(() => randomUUID());
 			for (let p = 0; p < participants.length; p += 1) {
 				const student = participants[p]!;
 				const categories =
@@ -383,6 +384,7 @@ export async function seedOperationalData(
 				categories.add(categoryCode);
 				studentCategoryCodes.set(student.studentProfile.id, categories);
 				courseParticipants.push({
+					id: participantIds[p]!,
 					courseId,
 					studentId: student.studentProfile.id,
 					status: isFinishedCourse
@@ -406,29 +408,32 @@ export async function seedOperationalData(
 			});
 
 			const installments = c % 2 === 0 ? 4 : 1;
-			for (let p = 0; p < installments; p += 1) {
-				const dueDate = dateOnly(addDays(new Date(), -30 + p * 30));
-				const paymentStatus =
-					p === 0 && c % 5 === 0
-						? PaymentStatus.FAILED
-						: p < 2
-							? PaymentStatus.PAID
-							: PaymentStatus.PENDING;
-				payments.push({
-					id: randomUUID(),
-					paymentPlanId,
-					amount: paymentPlanTotal / installments,
-					dueDate,
-					paidAt:
-						paymentStatus === PaymentStatus.PAID
-							? addDays(dueDate, -2)
-							: null,
-					status: paymentStatus,
-					method:
-						paymentStatus === PaymentStatus.PAID
-							? pick(['card', 'transfer', 'cash'], p)
-							: null,
-				});
+			for (const courseParticipantId of participantIds) {
+				for (let p = 0; p < installments; p += 1) {
+					const dueDate = dateOnly(addDays(new Date(), -30 + p * 30));
+					const paymentStatus =
+						p === 0 && c % 5 === 0
+							? PaymentStatus.FAILED
+							: p < 2
+								? PaymentStatus.PAID
+								: PaymentStatus.PENDING;
+					payments.push({
+						courseParticipantId,
+						id: randomUUID(),
+						paymentPlanId,
+						amount: paymentPlanTotal / installments,
+						dueDate,
+						paidAt:
+							paymentStatus === PaymentStatus.PAID
+								? addDays(dueDate, -2)
+								: null,
+						status: paymentStatus,
+						method:
+							paymentStatus === PaymentStatus.PAID
+								? pick(['card', 'transfer', 'cash'], p)
+								: null,
+					});
+				}
 			}
 
 			if (kind !== CourseKind.THEORY_GROUP) {

@@ -169,22 +169,11 @@ describe('students list search and views', () => {
 		).toContainEqual({
 			courseParticipants: {
 				some: {
-					course: {
-						schoolId,
-						deletedAt: null,
-						paymentPlans: {
-							some: {
-								payments: {
-									some: {
-										status: { not: 'PAID' },
-										dueDate: {
-											lt: new Date(
-												'2026-09-09T00:00:00Z',
-											),
-										},
-									},
-								},
-							},
+					course: { schoolId, deletedAt: null },
+					payments: {
+						some: {
+							status: { not: 'PAID' },
+							dueDate: { lt: new Date('2026-09-09T00:00:00Z') },
 						},
 					},
 				},

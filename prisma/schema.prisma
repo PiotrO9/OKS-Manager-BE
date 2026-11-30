@@ -450,6 +450,8 @@ model CourseParticipant {
   course  Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
   student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
+  payments Payment[]
+
   @@unique([courseId, studentId], name: "uq_course_participants_course_id_student_id")
   @@index([studentId], name: "idx_course_participants_student_id")
   @@map("course_participants")
@@ -596,17 +598,20 @@ model PaymentPlan {
 }
 
 model Payment {
-  id            String        @id @default(uuid()) @map("id") @db.Uuid
-  paymentPlanId String        @map("payment_plan_id") @db.Uuid
-  amount        Decimal       @map("amount")
-  dueDate       DateTime?     @map("due_date") @db.Date
-  paidAt        DateTime?     @map("paid_at")
-  status        PaymentStatus @default(PENDING) @map("status")
-  method        String?       @map("method")
-  createdAt     DateTime      @default(now()) @map("created_at")
+  id                  String             @id @default(uuid()) @map("id") @db.Uuid
+  courseParticipantId String?            @map("course_participant_id") @db.Uuid
+  courseParticipant   CourseParticipant? @relation(fields: [courseParticipantId], references: [id], onDelete: NoAction)
+  paymentPlanId       String             @map("payment_plan_id") @db.Uuid
+  amount              Decimal            @map("amount")
+  dueDate             DateTime?          @map("due_date") @db.Date
+  paidAt              DateTime?          @map("paid_at")
+  status              PaymentStatus      @default(PENDING) @map("status")
+  method              String?            @map("method")
+  createdAt           DateTime           @default(now()) @map("created_at")
 
   paymentPlan PaymentPlan @relation(fields: [paymentPlanId], references: [id], onDelete: Cascade)
 
+  @@index([courseParticipantId], map: "idx_payments_course_participant_id")
   @@index([paymentPlanId, status], name: "idx_payments_payment_plan_id_status")
   @@map("payments")
 }

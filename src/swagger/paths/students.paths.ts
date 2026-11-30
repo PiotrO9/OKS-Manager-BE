@@ -38,6 +38,29 @@ const studentPaymentsDataSchema = z.object({
 });
 
 export function registerStudentPaths(registry: OpenAPIRegistry): void {
+	registry.registerPath({
+		method: 'get',
+		path: '/students/{userId}/courses/{courseId}/practice-summary',
+		tags: ['Students'],
+		summary: 'Bilans minut praktyki kursanta na wybranym kursie',
+		security: [{ bearerAuth: [] }],
+		request: { params: studentCourseParamsSchema },
+		responses: stdBearerResponses({
+			200: okDataSchema(
+				'Bilans pakietu jazd',
+				z.object({
+					courseId: z.string().uuid(),
+					canBook: z.boolean(),
+					totalMinutes: z.number().nullable(),
+					completedMinutes: z.number().nullable(),
+					scheduledMinutes: z.number().nullable(),
+					pendingSettlementMinutes: z.number().nullable(),
+					remainingMinutes: z.number().nullable(),
+				}),
+			),
+		}),
+	});
+
 	// ── Students ─────────────────────────────────────────────────────────────
 	registry.registerPath({
 		method: 'get',
@@ -150,6 +173,8 @@ export function registerStudentPaths(registry: OpenAPIRegistry): void {
 		path: '/students/{userId}/payments/{paymentId}',
 		tags: ['Students'],
 		summary: 'Aktualizacja płatności kursanta (MANAGER)',
+		description:
+			'Pole assignToStudent: true przypisuje nieprzypisaną ratę do uczestnictwa tej osoby w kursie. Przypisanie i edycja to osobne żądania.',
 		security: [{ bearerAuth: [] }],
 		request: {
 			params: studentPaymentParamsSchema,

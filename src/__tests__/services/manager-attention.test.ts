@@ -72,33 +72,21 @@ describe('manager attention service', () => {
 					userId: 'student-user-2',
 					user: user('Marta', 'Zielinska'),
 				},
-				course: {
-					name: 'Kurs B',
-					paymentPlans: [
-						{
-							id: 'plan-1',
-							currency: 'PLN',
-							payments: [
-								{
-									id: 'payment-overdue',
-									amount: amount('500.00'),
-									dueDate: new Date(
-										'2026-07-01T00:00:00.000Z',
-									),
-									status: PaymentStatus.PENDING,
-								},
-								{
-									id: 'payment-soon',
-									amount: amount('300.00'),
-									dueDate: new Date(
-										'2026-07-15T00:00:00.000Z',
-									),
-									status: PaymentStatus.FAILED,
-								},
-							],
-						},
-					],
-				},
+				course: { name: 'Kurs B' },
+				payments: [
+					{
+						id: 'payment-overdue',
+						amount: amount('500.00'),
+						dueDate: new Date('2026-07-01T00:00:00.000Z'),
+						paymentPlan: { currency: 'PLN' },
+					},
+					{
+						id: 'payment-soon',
+						amount: amount('300.00'),
+						dueDate: new Date('2026-07-15T00:00:00.000Z'),
+						paymentPlan: { currency: 'PLN' },
+					},
+				],
 			},
 		]);
 		prismaMock.vehicle.findMany.mockResolvedValue([
@@ -285,21 +273,12 @@ describe('manager attention service', () => {
 		expect(prismaMock.courseParticipant.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
 				select: expect.objectContaining({
-					course: expect.objectContaining({
-						select: expect.objectContaining({
-							paymentPlans: expect.objectContaining({
-								select: expect.objectContaining({
-									payments: expect.objectContaining({
-										where: {
-											status: {
-												not: PaymentStatus.PAID,
-											},
-											dueDate: { not: null },
-										},
-									}),
-								}),
-							}),
-						}),
+					payments: expect.objectContaining({
+						where: {
+							paymentPlan: { status: 'active' },
+							status: { not: PaymentStatus.PAID },
+							dueDate: { not: null },
+						},
 					}),
 				}),
 			}),

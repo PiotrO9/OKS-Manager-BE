@@ -14,6 +14,7 @@ import {
 	polishLocalDateTimeToDate,
 	polishTodayYyyymmdd,
 } from '../../lib/polishScheduleTime';
+import { getStudentPracticeSummary } from '../../services/students/practiceSummary';
 import { createInstructorEvent } from '../../services/event/writeModel';
 import { replaceEventStudents } from '../../services/event/participants';
 import { bookLesson, bookOwnLesson } from '../../services/lesson/bookingRules';
@@ -416,6 +417,157 @@ describe('schedule write hardening with PostgreSQL', () => {
 			},
 		});
 		await prisma.$disconnect();
+	});
+
+	it('reports 12 completed, 6 scheduled and 12 remaining hours of a 30-hour course', async () => {
+		const data = (day: number, status: LessonStatus) => ({
+			courseId: ids.courseId,
+			studentId: ids.studentId,
+			instructorId: ids.instructorId,
+			vehicleId: ids.vehicleId,
+			lessonType: LessonType.PRACTICE,
+			status,
+			startTime: instant('09:00', addDays(testDate, day)),
+			endTime: instant('11:00', addDays(testDate, day)),
+		});
+		const lessons = await prisma.lesson.createManyAndReturn({
+			data: [
+				...[-10, -9, -8, -7, -6, -5].map((day) =>
+					data(day, LessonStatus.COMPLETED),
+				),
+				...[15, 16, 17].map((day) => data(day, LessonStatus.SCHEDULED)),
+				data(18, LessonStatus.CANCELLED),
+				{ ...data(19, LessonStatus.SCHEDULED), deletedAt: new Date() },
+				{
+					...data(20, LessonStatus.SCHEDULED),
+					lessonType: LessonType.THEORY,
+				},
+			],
+			select: { id: true },
+		});
+		try {
+			expect(
+				await getStudentPracticeSummary(
+					actor,
+					ids.studentUserId,
+					ids.courseId,
+				),
+			).toEqual({
+				courseId: ids.courseId,
+				totalMinutes: 1800,
+				completedMinutes: 720,
+				scheduledMinutes: 360,
+				remainingMinutes: 720,
+				pendingSettlementMinutes: 0,
+				canBook: true,
+			});
+		} finally {
+			await prisma.lesson.deleteMany({
+				where: { id: { in: lessons.map((row) => row.id) } },
+			});
+		}
+	});
+
+	it('scopes the practice summary to the selected enrollment and lets only one booking consume the last hour', async () => {
+		const course = await prisma.course.create({
+			data: {
+				schoolId: ids.schoolId,
+				courseTypeId: ids.courseTypeId,
+				name: 'Additional hour',
+				category: 'B',
+				kind: CourseKind.EXTRA,
+				totalHours: 1,
+				participants: {
+					create: [
+						{ studentId: ids.studentId },
+						{ studentId: ids.secondStudentId },
+					],
+				},
+			},
+		});
+		try {
+			const summary = () =>
+				getStudentPracticeSummary(actor, ids.studentUserId, course.id);
+			expect(await summary()).toMatchObject({
+				remainingMinutes: 60,
+				canBook: true,
+			});
+			await expect(
+				getStudentPracticeSummary(
+					{ id: ids.foreignManagerUserId, role: Role.MANAGER },
+					ids.studentUserId,
+					course.id,
+				),
+			).rejects.toMatchObject({ statusCode: 403 });
+			await expect(
+				getStudentPracticeSummary(
+					actor,
+					ids.studentUserId,
+					randomUUID(),
+				),
+			).rejects.toMatchObject({ statusCode: 404 });
+			const date = addDays(testDate, 11);
+			const slots = [
+				['10:00', '11:00'],
+				['12:00', '13:00'],
+			] as const;
+			const bookings = await Promise.allSettled(
+				slots.map(([start, end]) =>
+					bookLesson(actor, {
+						...lessonPayload(start, end, { date }),
+						courseId: course.id,
+					}),
+				),
+			);
+			expect(
+				bookings.filter((result) => result.status === 'fulfilled'),
+			).toHaveLength(1);
+			expect(
+				bookings.find((result) => result.status === 'rejected'),
+			).toMatchObject({
+				reason: { reason: 'COURSE_LIMIT_EXCEEDED', statusCode: 409 },
+			});
+			expect(await summary()).toMatchObject({
+				remainingMinutes: 0,
+				scheduledMinutes: 60,
+				canBook: false,
+			});
+			expect(
+				await getStudentPracticeSummary(
+					actor,
+					ids.studentUserId,
+					ids.courseId,
+				),
+			).toMatchObject({ remainingMinutes: 1800 });
+			expect(
+				await getStudentPracticeSummary(
+					actor,
+					ids.secondStudentUserId,
+					course.id,
+				),
+			).toMatchObject({ remainingMinutes: 60 });
+			await prisma.courseParticipant.updateMany({
+				where: { courseId: course.id, studentId: ids.secondStudentId },
+				data: { status: 'FINISHED' },
+			});
+			expect(
+				await getStudentPracticeSummary(
+					actor,
+					ids.secondStudentUserId,
+					course.id,
+				),
+			).toMatchObject({ remainingMinutes: 60, canBook: false });
+			await prisma.course.update({
+				where: { id: course.id },
+				data: { kind: CourseKind.THEORY_GROUP },
+			});
+			expect(await summary()).toMatchObject({
+				remainingMinutes: null,
+				canBook: false,
+			});
+		} finally {
+			await prisma.course.delete({ where: { id: course.id } });
+		}
 	});
 
 	it('allows an event to start exactly when an existing lesson ends', async () => {

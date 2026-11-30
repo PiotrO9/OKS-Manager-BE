@@ -1,5 +1,6 @@
 export {
 	assignStudentToCourse,
+	getPracticeSummary,
 	patchCourseParticipantStatus,
 } from './course.handlers';
 export {

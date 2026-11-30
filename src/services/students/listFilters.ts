@@ -160,27 +160,38 @@ function buildOverduePaymentsFilter(
 	const today = new Date(
 		Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
 	);
-	const overduePredicate = {
-		course: {
-			schoolId,
-			deletedAt: null,
-			paymentPlans: {
-				some: {
-					payments: {
-						some: {
-							status: { not: 'PAID' as const },
-							dueDate: { lt: today },
+	const course = { schoolId, deletedAt: null };
+	const overdue = {
+		status: { not: 'PAID' as const },
+		dueDate: { lt: today },
+	};
+	const assigned = { course, payments: { some: overdue } };
+	if (hasOverduePayments) return { courseParticipants: { some: assigned } };
+
+	// A legacy installment awaiting attribution prevents confirming a zero balance.
+	return {
+		courseParticipants: {
+			none: {
+				OR: [
+					assigned,
+					{
+						course: {
+							...course,
+							paymentPlans: {
+								some: {
+									payments: {
+										some: {
+											...overdue,
+											courseParticipantId: null,
+										},
+									},
+								},
+							},
 						},
 					},
-				},
+				],
 			},
 		},
-	};
-
-	return {
-		courseParticipants: hasOverduePayments
-			? { some: overduePredicate }
-			: { none: overduePredicate },
 	};
 }
 

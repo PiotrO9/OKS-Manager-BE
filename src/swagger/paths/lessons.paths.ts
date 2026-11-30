@@ -32,6 +32,8 @@ export function registerLessonPaths(registry: OpenAPIRegistry): void {
 			query: z.object({
 				schoolId: z.string().uuid(),
 				instructorIds: z.string(),
+				studentUserId: z.string().uuid().optional(),
+				courseId: z.string().uuid().optional(),
 				q: z.string().optional(),
 				page: z.coerce.number().int().min(1).optional(),
 				limit: z.coerce.number().int().min(1).max(50).optional(),

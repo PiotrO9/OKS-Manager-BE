@@ -268,6 +268,9 @@ describe('QA-04 student mutations over HTTP and PostgreSQL', () => {
 			await new Promise<void>((resolve, reject) =>
 				server.close((error) => (error ? reject(error) : resolve())),
 			);
+		await prisma.paymentPlan.deleteMany({
+			where: { courseId: ids.course },
+		});
 		await prisma.courseParticipant.deleteMany({
 			where: { courseId: ids.course },
 		});
@@ -596,6 +599,129 @@ describe('QA-04 student mutations over HTTP and PostgreSQL', () => {
 		});
 		expect(relation.schoolId).toBe(ids.otherSchool);
 	});
+	it('attributes an overdue installment only to its confirmed owner on a shared course', async () => {
+		const sharedCourse = await prisma.course.create({
+			data: {
+				schoolId: ids.school,
+				courseTypeId: ids.courseType,
+				name: 'Shared payment plan',
+				category: 'B',
+				kind: CourseKind.THEORY_GROUP,
+				totalHours: 30,
+				participants: {
+					create: [ids.studentProfile, ids.otherStudentProfile].map(
+						(studentId) => ({ studentId }),
+					),
+				},
+				paymentPlans: {
+					create: {
+						currency: 'EUR',
+						type: 'FULL',
+						totalAmount: '300.00',
+						payments: {
+							create: {
+								amount: '300.00',
+								dueDate: new Date('2000-01-01'),
+							},
+						},
+					},
+				},
+			},
+			include: { paymentPlans: { include: { payments: true } } },
+		});
+		const installment = sharedCourse.paymentPlans[0]!.payments[0]!;
+		const annaPath = '/students/' + ids.studentUser + '/payments';
+		const janPath = '/students/' + ids.otherStudentUser + '/payments';
+		async function schoolBalance(path: string, expected: string | null) {
+			const response = await request(
+				ids.manager,
+				'GET',
+				path + '?schoolId=' + ids.school,
+				{},
+			);
+			expect(response.status).toBe(200);
+			expect(response.result.data?.summary).toMatchObject({
+				schoolOverdue:
+					expected === null
+						? null
+						: [{ amount: expected, currency: 'EUR' }],
+				byCurrency: expect.arrayContaining([
+					expect.objectContaining({
+						currency: 'EUR',
+						overdueAmount: expected ?? '0.00',
+					}),
+				]),
+			});
+			return response.result.data?.payments;
+		}
+		try {
+			for (const path of [annaPath, janPath]) {
+				expect(await schoolBalance(path, null)).toEqual([
+					expect.objectContaining({
+						id: installment.id,
+						unassigned: true,
+					}),
+				]);
+			}
+			const ownPayments = async (actor: string, path: string) => {
+				const response = await request(actor, 'GET', path, {});
+				expect(response.status).toBe(200);
+				return response.result.data?.payments;
+			};
+			expect(await ownPayments(ids.studentUser, annaPath)).toEqual([]);
+			const claimed = await request(
+				ids.manager,
+				'PATCH',
+				annaPath + '/' + installment.id,
+				{ assignToStudent: true },
+			);
+			expect(claimed.status).toBe(200);
+			expect(await schoolBalance(annaPath, '300.00')).toEqual([
+				expect.objectContaining({
+					id: installment.id,
+					unassigned: false,
+				}),
+			]);
+			expect(await schoolBalance(janPath, '0.00')).toEqual([]);
+			const wrongOwnerUpdate = await request(
+				ids.manager,
+				'PATCH',
+				janPath + '/' + installment.id + '/mark-paid',
+				{},
+			);
+			expect(wrongOwnerUpdate.status).toBe(404);
+			expect(await ownPayments(ids.otherStudentUser, janPath)).toEqual(
+				[],
+			);
+			expect(await ownPayments(ids.studentUser, annaPath)).toEqual([
+				expect.objectContaining({ id: installment.id }),
+			]);
+			const paid = await request(
+				ids.manager,
+				'PATCH',
+				annaPath + '/' + installment.id + '/mark-paid',
+				{},
+			);
+			expect(paid.status).toBe(200);
+			await schoolBalance(annaPath, '0.00');
+			const added = await request(ids.manager, 'POST', janPath, {
+				paymentPlanId: sharedCourse.paymentPlans[0]!.id,
+				amount: '55.00',
+				dueDate: '2000-01-01',
+			});
+			expect(added.status).toBe(201);
+			expect(await schoolBalance(janPath, '55.00')).toEqual([
+				expect.objectContaining({ amount: '55', unassigned: false }),
+			]);
+			await schoolBalance(annaPath, '0.00');
+		} finally {
+			await prisma.paymentPlan.deleteMany({
+				where: { courseId: sharedCourse.id },
+			});
+			await prisma.course.delete({ where: { id: sharedCourse.id } });
+		}
+	});
+
 	it('mutates historical payments by course ownership after transfer, preserving legacy scope checks', async () => {
 		const plan = await prisma.paymentPlan.create({
 			data: { courseId: ids.course, totalAmount: '100.00', type: 'FULL' },

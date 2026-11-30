@@ -38,16 +38,25 @@ describe('runScheduleWriteTransaction', () => {
 		);
 	});
 
-	it('retries serialization conflicts and returns the later result', async () => {
-		prismaMock.$transaction
-			.mockRejectedValueOnce(serializationError())
-			.mockImplementationOnce(async (callback) => callback({}));
+	it.each([
+		serializationError(),
+		Object.assign(new Error('TransactionWriteConflict'), {
+			name: 'DriverAdapterError',
+			cause: { kind: 'TransactionWriteConflict', originalCode: '40001' },
+		}),
+	])(
+		'retries a serialization conflict and returns the later result',
+		async (error) => {
+			prismaMock.$transaction
+				.mockRejectedValueOnce(error)
+				.mockImplementationOnce(async (callback) => callback({}));
 
-		await expect(
-			runScheduleWriteTransaction(async () => 'saved'),
-		).resolves.toBe('saved');
-		expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
-	});
+			await expect(
+				runScheduleWriteTransaction(async () => 'saved'),
+			).resolves.toBe('saved');
+			expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
+		},
+	);
 
 	it('maps a persistent serialization conflict to HTTP 409', async () => {
 		prismaMock.$transaction.mockRejectedValue(serializationError());

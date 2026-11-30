@@ -112,11 +112,18 @@ export type CreateStudentPaymentBody = z.infer<
 	typeof createStudentPaymentBodySchema
 >;
 
-export const updateStudentPaymentBodySchema =
-	studentPaymentSchoolIdBodySchema.extend({
-		dueDate: studentPaymentDateSchema,
-		method: studentPaymentMethodSchema,
-	});
+export const updateStudentPaymentBodySchema = studentPaymentSchoolIdBodySchema
+	.extend({
+		dueDate: studentPaymentDateSchema.optional(),
+		method: studentPaymentMethodSchema.optional(),
+		assignToStudent: z.literal(true).optional(),
+	})
+	.refine(
+		(body) =>
+			!body.assignToStudent ||
+			(body.dueDate === undefined && body.method === undefined),
+		'Assigning an installment cannot be combined with editing it',
+	);
 
 export type UpdateStudentPaymentBody = z.infer<
 	typeof updateStudentPaymentBodySchema

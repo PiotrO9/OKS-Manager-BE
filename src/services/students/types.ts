@@ -60,6 +60,7 @@ export type StudentPaymentStatus = 'PAID' | 'UNPAID';
 
 export type StudentPaymentItemDto = {
 	id: string;
+	unassigned: boolean;
 	courseId: string;
 	courseName: string;
 	paymentPlanId: string;
@@ -72,13 +73,18 @@ export type StudentPaymentItemDto = {
 	method: string | null;
 };
 
-export type StudentPaymentsSummaryDto = {
+export type CoursePaymentTotalsDto = {
 	paidAmount: string;
 	unpaidAmount: string;
 	overdueAmount: string;
 	overdueCount: number;
 	nextDueDate: string | null;
 	currency: string;
+};
+
+export type StudentPaymentsSummaryDto = CoursePaymentTotalsDto & {
+	byCurrency?: CoursePaymentTotalsDto[];
+	schoolOverdue?: { amount: string; currency: string }[] | null;
 };
 
 export type StudentPaymentsDto = {
@@ -104,6 +110,7 @@ export type CreateStudentPaymentInput = {
 
 export type UpdateStudentPaymentInput = {
 	schoolId?: string;
+	assignToStudent?: true;
 	dueDate?: string | null;
 	method?: string | null;
 };

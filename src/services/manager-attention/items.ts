@@ -123,27 +123,18 @@ export async function buildPaymentItems(
 					},
 				},
 			},
-			course: {
+			course: { select: { name: true } },
+			payments: {
+				where: {
+					paymentPlan: { status: 'active' },
+					status: { not: PaymentStatus.PAID },
+					dueDate: { not: null },
+				},
 				select: {
-					name: true,
-					paymentPlans: {
-						where: { status: 'active' },
-						select: {
-							id: true,
-							currency: true,
-							payments: {
-								where: {
-									status: { not: PaymentStatus.PAID },
-									dueDate: { not: null },
-								},
-								select: {
-									id: true,
-									amount: true,
-									dueDate: true,
-								},
-							},
-						},
-					},
+					id: true,
+					amount: true,
+					dueDate: true,
+					paymentPlan: { select: { currency: true } },
 				},
 			},
 		},
@@ -155,41 +146,39 @@ export async function buildPaymentItems(
 		const label = personName(participant.student.user);
 		const actionTo = `/manager/students/${participant.student.userId}`;
 
-		for (const plan of participant.course.paymentPlans) {
-			for (const payment of plan.payments) {
-				if (!payment.dueDate) continue;
+		for (const payment of participant.payments) {
+			if (!payment.dueDate) continue;
 
-				const amount = `${payment.amount.toString()} ${plan.currency}`;
-				const base = {
-					entityId: participant.student.userId,
-					entityLabel: label,
-					actionTo,
-					dueDate: payment.dueDate,
-				};
+			const amount = `${payment.amount.toString()} ${payment.paymentPlan.currency}`;
+			const base = {
+				entityId: participant.student.userId,
+				entityLabel: label,
+				actionTo,
+				dueDate: payment.dueDate,
+			};
 
-				if (payment.dueDate < dayStart) {
-					items.push(
-						makeItem({
-							...base,
-							id: `payment_overdue:${payment.id}:${participant.student.userId}`,
-							type: 'payment_overdue',
-							priority: 'urgent',
-							title: 'Zaległa płatność',
-							description: `${label} ma zaległą płatność ${amount} za kurs ${participant.course.name}.`,
-						}),
-					);
-				} else if (payment.dueDate <= dueSoonEnd) {
-					items.push(
-						makeItem({
-							...base,
-							id: `payment_due_soon:${payment.id}:${participant.student.userId}`,
-							type: 'payment_due_soon',
-							priority: 'todo',
-							title: 'Płatność w najbliższych 7 dniach',
-							description: `${label} ma nadchodzącą płatność ${amount} za kurs ${participant.course.name}.`,
-						}),
-					);
-				}
+			if (payment.dueDate < dayStart) {
+				items.push(
+					makeItem({
+						...base,
+						id: `payment_overdue:${payment.id}:${participant.student.userId}`,
+						type: 'payment_overdue',
+						priority: 'urgent',
+						title: 'Zaległa płatność',
+						description: `${label} ma zaległą płatność ${amount} za kurs ${participant.course.name}.`,
+					}),
+				);
+			} else if (payment.dueDate <= dueSoonEnd) {
+				items.push(
+					makeItem({
+						...base,
+						id: `payment_due_soon:${payment.id}:${participant.student.userId}`,
+						type: 'payment_due_soon',
+						priority: 'todo',
+						title: 'Płatność w najbliższych 7 dniach',
+						description: `${label} ma nadchodzącą płatność ${amount} za kurs ${participant.course.name}.`,
+					}),
+				);
 			}
 		}
 	}

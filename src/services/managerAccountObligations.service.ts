@@ -84,11 +84,9 @@ export async function findManagerAccountObligations(
 			tx.payment.findMany({
 				where: {
 					status: 'PENDING',
-					paymentPlan: {
-						course: {
-							schoolId,
-							participants: { some: { studentId: profile.id } },
-						},
+					courseParticipant: {
+						studentId: profile.id,
+						course: { schoolId },
 					},
 				},
 				select: {

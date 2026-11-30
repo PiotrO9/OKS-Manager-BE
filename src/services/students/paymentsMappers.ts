@@ -1,4 +1,5 @@
 import type {
+	CoursePaymentTotalsDto,
 	StudentPaymentItemDto,
 	StudentPaymentPlanDto,
 	StudentPaymentsDto,
@@ -25,18 +26,17 @@ function formatAmount(value: number): string {
 	return value.toFixed(2);
 }
 
-export function buildPaymentsDto(
+function summarizeCoursePayments(
 	payments: StudentPaymentItemDto[],
-	paymentPlans: StudentPaymentPlanDto[],
-): StudentPaymentsDto {
-	const today = todayUtcStart();
+	currency: string,
+	today: Date,
+): CoursePaymentTotalsDto {
 	let paidAmount = 0;
 	let unpaidAmount = 0;
 	let overdueAmount = 0;
 	let overdueCount = 0;
 	let nextDueDate: string | null = null;
 	let nextDueTime = Number.POSITIVE_INFINITY;
-	const currency = payments[0]?.currency ?? 'PLN';
 
 	for (const payment of payments) {
 		const amount = Number(payment.amount);
@@ -72,16 +72,58 @@ export function buildPaymentsDto(
 	}
 
 	return {
-		payments,
+		paidAmount: formatAmount(paidAmount),
+		unpaidAmount: formatAmount(unpaidAmount),
+		overdueAmount: formatAmount(overdueAmount),
+		overdueCount,
+		nextDueDate,
+		currency,
+	};
+}
+
+export function buildPaymentsDto(
+	payments: StudentPaymentItemDto[],
+	paymentPlans: StudentPaymentPlanDto[],
+	schoolScoped: boolean,
+	includeUnassigned: boolean,
+): StudentPaymentsDto {
+	const today = todayUtcStart();
+	const owned = payments.filter((payment) => !payment.unassigned);
+	const primaryCurrency =
+		owned[0]?.currency ?? paymentPlans[0]?.currency ?? 'PLN';
+	const summary: StudentPaymentsSummaryDto = summarizeCoursePayments(
+		owned.filter((payment) => payment.currency === primaryCurrency),
+		primaryCurrency,
+		today,
+	);
+	if (schoolScoped) {
+		const currencies = new Set(paymentPlans.map((plan) => plan.currency));
+		if (!currencies.size) currencies.add('PLN');
+		summary.byCurrency = [...currencies].sort().map((currency) =>
+			summarizeCoursePayments(
+				owned.filter((payment) => payment.currency === currency),
+				currency,
+				today,
+			),
+		);
+		const ambiguousOverdue = payments.some(
+			(payment) =>
+				payment.unassigned &&
+				payment.status !== 'PAID' &&
+				payment.dueDate !== null &&
+				new Date(payment.dueDate) < today,
+		);
+		summary.schoolOverdue = ambiguousOverdue
+			? null
+			: summary.byCurrency.map(({ overdueAmount: amount, currency }) => ({
+					amount,
+					currency,
+				}));
+	}
+	return {
+		payments: includeUnassigned ? payments : owned,
 		paymentPlans,
-		summary: {
-			paidAmount: formatAmount(paidAmount),
-			unpaidAmount: formatAmount(unpaidAmount),
-			overdueAmount: formatAmount(overdueAmount),
-			overdueCount,
-			nextDueDate,
-			currency,
-		},
+		summary,
 	};
 }
 

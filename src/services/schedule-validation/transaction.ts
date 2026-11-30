@@ -32,8 +32,21 @@ export async function runScheduleWriteTransaction<T>(
 }
 
 function isSerializationConflict(error: unknown): boolean {
+	if (error instanceof Prisma.PrismaClientKnownRequestError) {
+		return error.code === 'P2034';
+	}
+	// A serialization failure at COMMIT can reach us directly from the pg adapter.
+	if (
+		!(error instanceof Error) ||
+		error.name !== 'DriverAdapterError' ||
+		!('cause' in error)
+	)
+		return false;
+	const cause = error.cause;
 	return (
-		error instanceof Prisma.PrismaClientKnownRequestError &&
-		error.code === 'P2034'
+		typeof cause === 'object' &&
+		cause !== null &&
+		'kind' in cause &&
+		cause.kind === 'TransactionWriteConflict'
 	);
 }

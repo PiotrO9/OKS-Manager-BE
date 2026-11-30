@@ -104,8 +104,21 @@ export async function listStudentPayments(
 							id: true,
 							currency: true,
 							payments: {
+								where: {
+									OR: [
+										{
+											courseParticipant: {
+												studentId: student.id,
+											},
+										},
+										...(query.schoolId
+											? [{ courseParticipantId: null }]
+											: []),
+									],
+								},
 								select: {
 									id: true,
+									courseParticipantId: true,
 									amount: true,
 									dueDate: true,
 									paidAt: true,
@@ -129,6 +142,7 @@ export async function listStudentPayments(
 
 				return {
 					id: payment.id,
+					unassigned: payment.courseParticipantId === null,
 					courseId: row.course.id,
 					courseName: row.course.name,
 					paymentPlanId: plan.id,
@@ -163,5 +177,7 @@ export async function listStudentPayments(
 	return buildPaymentsDto(
 		payments.map(({ _sortTime, ...payment }) => payment),
 		paymentPlans,
+		Boolean(query.schoolId),
+		actorRole === Role.MANAGER,
 	);
 }

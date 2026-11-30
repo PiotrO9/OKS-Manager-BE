@@ -3,6 +3,8 @@ import { UUID_PARAM_RE } from '../lib/validation/uuid';
 
 export const lessonBookingOptionsQuerySchema = z.object({
 	schoolId: z.string().regex(UUID_PARAM_RE, 'Invalid schoolId'),
+	studentUserId: z.string().regex(UUID_PARAM_RE).optional(),
+	courseId: z.string().regex(UUID_PARAM_RE).optional(),
 	instructorIds: z
 		.string()
 		.transform((value) => value.split(','))

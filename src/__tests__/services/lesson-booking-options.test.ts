@@ -97,6 +97,21 @@ describe('lesson booking options', () => {
 		]);
 	});
 
+	it('applies exact student and course filters throughout pagination', async () => {
+		await getLessonBookingOptions(actor, {
+			...query,
+			courseId: 'course-b',
+			studentUserId: 'student-b-c',
+		});
+		const { where, select } = mocks.findMany.mock.calls[0]![0];
+		expect(where.userId).toBe('student-b-c');
+		expect(where.courseParticipants.some.course.id).toBe('course-b');
+		expect(select.courseParticipants.where).toEqual(
+			where.courseParticipants.some,
+		);
+		expect(mocks.count).toHaveBeenCalledWith({ where });
+	});
+
 	it('finds a student by full name and returns email for identification', async () => {
 		await getLessonBookingOptions(actor, { ...query, q: 'Jan Nowak' });
 		const userWhere = mocks.findMany.mock.calls[0]![0].where.user;

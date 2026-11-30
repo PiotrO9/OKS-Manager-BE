@@ -100,6 +100,7 @@ Mounted at `/students`, routes in `src/routes/students.routes.ts`.
 | Method | Path | Handler | Auth | Success status |
 | --- | --- | --- | --- | --- |
 | GET | `/students` | `listStudents` | bearer, min role `INSTRUCTOR` | 200 |
+| GET | `/students/:userId/courses/:courseId/practice-summary` | `getPracticeSummary` | bearer, min role `MANAGER` | 200 |
 | GET | `/students/:userId/events` | `getStudentEvents` | bearer, min role `STUDENT` | 200 |
 | GET | `/students/:userId/process-status` | `getStudentProcessStatus` | bearer, min role `STUDENT` | 200 |
 | GET | `/students/:userId/payments` | `getStudentPayments` | bearer, min role `STUDENT` | 200 |

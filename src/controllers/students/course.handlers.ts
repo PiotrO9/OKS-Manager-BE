@@ -11,7 +11,21 @@ import {
 	assignStudentToCourseForStaff,
 	patchCourseParticipantStatusForStaff,
 } from '../../services/students.service';
+import { getStudentPracticeSummary } from '../../services/students/practiceSummary';
 import { parseRequestPart } from '../requestParsing';
+
+export async function getPracticeSummary(req: Request, res: Response) {
+	const actor = requireUser(req);
+	const { userId, courseId } = parseRequestPart(
+		studentCourseParamsSchema,
+		req.params,
+		'params',
+	);
+	return sendJsonSuccess(
+		res,
+		await getStudentPracticeSummary(actor, userId, courseId),
+	);
+}
 
 async function assignStudentToCourse(req: Request, res: Response) {
 	const actor = requireUser(req);

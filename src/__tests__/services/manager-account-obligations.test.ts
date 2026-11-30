@@ -72,13 +72,9 @@ describe('manager account archive obligations', () => {
 			expect.objectContaining({
 				where: {
 					status: 'PENDING',
-					paymentPlan: {
-						course: {
-							schoolId,
-							participants: {
-								some: { studentId: 'student-profile' },
-							},
-						},
+					courseParticipant: {
+						studentId: 'student-profile',
+						course: { schoolId },
 					},
 				},
 			}),
