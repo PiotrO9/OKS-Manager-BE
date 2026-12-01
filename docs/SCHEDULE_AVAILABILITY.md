@@ -106,6 +106,29 @@ Pole `field` wskazuje kontrolkę, przy której frontend powinien pokazać błąd
 `availableVehicleIds` jest zwracane dla przepływów wymagających pojazdu. Pojazd
 jest uwzględniany, jeżeli ma co najmniej jeden poprawny termin danego dnia.
 
+## Rozliczenie jazd praktycznych (OSK-15)
+
+Jednostką rozliczenia jest minuta rekordu `Lesson` przypisanego do kursanta,
+kursu i prowadzącego. Przykład dla jazdy trwającej 90 minut:
+
+| Stan jazdy | Minuty zajęte w pakiecie | Faktycznie wyjeżdżone | Uznane instruktorowi |
+| --- | --- | ---: | ---: |
+| Zaplanowana lub trwająca | 90 zarezerwowanych | 0 | 0 |
+| Miniona, oczekująca na rozliczenie | 90 zarezerwowanych | 0 | 0 |
+| Ukończona | 90 wykorzystanych | 90 | 90 |
+| Odwołana | 0 | 0 | 0 |
+| Nieobecność potwierdzona przez menedżera | 90 wykorzystanych przez nieobecność | 0 | 90 |
+
+Menedżer może potwierdzić nieobecność od chwili zakończenia terminu. W pakiecie
+300 minut po rezerwacji pozostaje 210 minut do zaplanowania. Potwierdzenie
+przenosi 90 minut z oczekujących do `noShowMinutes`, więc nadal pozostaje 210.
+Odczyt `GET /lessons/:id` udostępnia rozliczenie jazdy praktycznej w `settlement`.
+
+Starsze minione jazdy ze statusem `SCHEDULED` nadal oczekują na rozliczenie.
+`InstructorEvent` opisuje odrębne wydarzenie. Status `NO_SHOW` wydarzenia nie
+zmienia godzin pakietu jazd ani minut uznanych za jazdę w raporcie instruktora.
+Jednakowe terminy, osoby i kursy obu rekordów nie tworzą powiązania.
+
 ## Polityka długości
 
 Limity są pobierane z `SchoolSettings`:

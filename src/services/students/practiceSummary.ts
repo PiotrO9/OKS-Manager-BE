@@ -44,6 +44,7 @@ export async function getStudentPracticeSummary(
 			completedMinutes: null,
 			scheduledMinutes: null,
 			pendingSettlementMinutes: null,
+			noShowMinutes: null,
 			remainingMinutes: null,
 			canBook: false,
 		};
@@ -52,6 +53,7 @@ export async function getStudentPracticeSummary(
 		completedMinutes,
 		scheduledMinutes,
 		pendingSettlementMinutes,
+		noShowMinutes,
 		remainingMinutes,
 	} = await getCoursePracticePackageBalance(
 		db,
@@ -65,6 +67,7 @@ export async function getStudentPracticeSummary(
 		completedMinutes,
 		scheduledMinutes,
 		pendingSettlementMinutes,
+		noShowMinutes,
 		remainingMinutes,
 		canBook:
 			course.status === 'active' &&

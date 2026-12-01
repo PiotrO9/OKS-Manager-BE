@@ -55,6 +55,7 @@ export function registerStudentPaths(registry: OpenAPIRegistry): void {
 					completedMinutes: z.number().nullable(),
 					scheduledMinutes: z.number().nullable(),
 					pendingSettlementMinutes: z.number().nullable(),
+					noShowMinutes: z.number().nullable(),
 					remainingMinutes: z.number().nullable(),
 				}),
 			),

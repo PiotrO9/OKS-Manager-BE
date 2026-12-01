@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { UUID_PARAM_RE } from '../lib/validation/uuid';
 
-export const cancelOwnLessonBodySchema = z.strictObject({
+export const expectedLessonTimeSchema = z.strictObject({
 	expectedStartTime: z.string().datetime({ offset: true }),
 	expectedEndTime: z.string().datetime({ offset: true }),
 });
+export const cancelOwnLessonBodySchema = expectedLessonTimeSchema;
+export type ExpectedLessonTime = z.infer<typeof expectedLessonTimeSchema>;
 export type CancelOwnLessonBody = z.infer<typeof cancelOwnLessonBodySchema>;
 
 export const lessonBookingOptionsQuerySchema = z.object({

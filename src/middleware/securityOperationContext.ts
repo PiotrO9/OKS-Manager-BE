@@ -206,6 +206,12 @@ add(
 add('POST', '/lessons/me', 'LESSON_SELF_BOOK', 'Rezerwacja jazdy');
 add('PATCH', '/lessons/:lessonId/cancel', 'LESSON_CANCEL', 'Odwołanie jazdy');
 add(
+	'PATCH',
+	'/lessons/:lessonId/no-show',
+	'LESSON_NO_SHOW',
+	'Potwierdzenie nieobecności kursanta',
+);
+add(
 	'POST',
 	'/lessons/:lessonId/rating',
 	'LESSON_RATING_CREATE',
@@ -311,7 +317,7 @@ addGenericRoutes(
 );
 addGenericRoutes(
 	'/lessons',
-	`GET:/ GET:/me GET:/booking-options POST:/ POST:/me PATCH:/:lessonId/cancel POST:/:lessonId/rating GET:/:lessonId/rating GET:/:id/instructor-options GET:/:id PATCH:/:id`,
+	`GET:/ GET:/me GET:/booking-options POST:/ POST:/me PATCH:/:lessonId/cancel PATCH:/:lessonId/no-show POST:/:lessonId/rating GET:/:lessonId/rating GET:/:id/instructor-options GET:/:id PATCH:/:id`,
 );
 addGenericRoutes('/ratings', `GET:/ GET:/`);
 addGenericRoutes(

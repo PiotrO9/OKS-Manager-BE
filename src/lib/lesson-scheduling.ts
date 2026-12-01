@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { AppError } from './http/AppError';
 import { ScheduleDomainError } from './http/ScheduleDomainError';
+import { getPracticeLessonSettlement } from './practice-lesson-settlement';
 
 type Tx = Prisma.TransactionClient;
 
@@ -33,12 +34,13 @@ export async function getCoursePracticePackageBalance(
 	let completedMinutes = 0;
 	let scheduledMinutes = 0;
 	let pendingSettlementMinutes = 0;
+	let noShowMinutes = 0;
 	for (const row of rows) {
-		const minutes = Math.round(
-			(row.endTime.getTime() - row.startTime.getTime()) / 60_000,
-		);
+		const { packageMinutes: minutes } = getPracticeLessonSettlement(row);
 		if (row.status === LessonStatus.COMPLETED) {
 			completedMinutes += minutes;
+		} else if (row.status === LessonStatus.NO_SHOW) {
+			noShowMinutes += minutes;
 		} else if (row.endTime.getTime() > now) {
 			scheduledMinutes += minutes;
 		} else {
@@ -46,11 +48,15 @@ export async function getCoursePracticePackageBalance(
 		}
 	}
 	const bookedMinutes =
-		completedMinutes + scheduledMinutes + pendingSettlementMinutes;
+		completedMinutes +
+		scheduledMinutes +
+		pendingSettlementMinutes +
+		noShowMinutes;
 	return {
 		completedMinutes,
 		scheduledMinutes,
 		pendingSettlementMinutes,
+		noShowMinutes,
 		bookedMinutes,
 		remainingMinutes: Math.max(0, totalHours * 60 - bookedMinutes),
 	};

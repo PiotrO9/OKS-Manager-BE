@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
 	cancelOwnLessonHandler,
+	confirmLessonNoShowHandler,
 	getLessonHandler,
 	getLessonBookingOptionsHandler,
 	getLessonInstructorOptionsHandler,
@@ -20,6 +21,12 @@ import {
 
 function createLessonsRouter() {
 	const router = Router();
+	router.patch(
+		'/:lessonId/no-show',
+		authMiddleware,
+		requireRole('MANAGER'),
+		asyncHandler(confirmLessonNoShowHandler),
+	);
 	router.get(
 		'/booking-options',
 		authMiddleware,

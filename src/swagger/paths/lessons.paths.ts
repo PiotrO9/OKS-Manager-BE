@@ -1,5 +1,8 @@
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
-import { cancelOwnLessonBodySchema } from '../../schemas/lesson.schemas';
+import {
+	cancelOwnLessonBodySchema,
+	expectedLessonTimeSchema,
+} from '../../schemas/lesson.schemas';
 import {
 	bookLessonBodySchema,
 	bookOwnLessonBodySchema,
@@ -20,6 +23,39 @@ import {
 } from './shared';
 
 export function registerLessonPaths(registry: OpenAPIRegistry): void {
+	registry.registerPath({
+		method: 'patch',
+		path: '/lessons/{lessonId}/no-show',
+		tags: ['Lessons'],
+		summary: 'Potwierdzenie nieobecności kursanta przez menedżera szkoły',
+		description:
+			'Wymaga zakończonego terminu jazdy praktycznej oraz zgodności wyświetlonego terminu. Ponowienie tego samego potwierdzenia zachowuje pierwotną datę.',
+		security: [{ bearerAuth: [] }],
+		request: {
+			params: lessonRatingParamsSchema,
+			body: {
+				required: true,
+				content: {
+					'application/json': { schema: expectedLessonTimeSchema },
+				},
+			},
+		},
+		responses: stdBearerResponses({
+			200: okDataSchema(
+				'Potwierdzona nieobecność',
+				z.object({
+					id: z.string().uuid(),
+					status: z.literal('NO_SHOW'),
+					noShowConfirmedAt: z.string().datetime(),
+				}),
+			),
+			403: clientError('Wymagana rola menedżera'),
+			404: clientError('Brak jazdy w tej szkole'),
+			409: clientError(
+				'LESSON_NO_SHOW_CONFLICT – zmieniony termin lub jazda nie podlega potwierdzeniu',
+			),
+		}),
+	});
 	// ── Lessons ───────────────────────────────────────────────────────────────
 	registry.registerPath({
 		method: 'get',
@@ -159,7 +195,32 @@ export function registerLessonPaths(registry: OpenAPIRegistry): void {
 		responses: stdBearerResponses({
 			200: okDataSchema(
 				'Lekcja (data.lesson)',
-				z.object({ lesson: lessonDtoSchema }),
+				z.object({
+					lesson: lessonDtoSchema.extend({
+						settlement: z
+							.object({
+								packageMinutes: z
+									.number()
+									.int()
+									.describe(
+										'Minuty zajęte w pakiecie kursanta',
+									),
+								drivenMinutes: z
+									.number()
+									.int()
+									.describe(
+										'Minuty faktycznie ukończonych jazd',
+									),
+								instructorCreditedMinutes: z
+									.number()
+									.int()
+									.describe(
+										'Minuty uznane instruktorowi za tę jazdę',
+									),
+							})
+							.optional(),
+					}),
+				}),
 			),
 			404: clientError('Lekcja nie znaleziona'),
 		}),

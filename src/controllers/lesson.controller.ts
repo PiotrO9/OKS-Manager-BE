@@ -5,6 +5,7 @@ import { lessonIdParamsSchema } from '../lib/validation/uuid';
 import {
 	lessonRatingParamsSchema,
 	cancelOwnLessonBodySchema,
+	expectedLessonTimeSchema,
 	lessonInstructorOptionsQuerySchema,
 	lessonBookingOptionsQuerySchema,
 	parseBookLessonBody,
@@ -29,6 +30,26 @@ import {
 import { parseBodyWithParser, parseRequestPart } from './requestParsing';
 import { getLessonInstructorOptions } from '../services/lesson/instructorOptions';
 import { getLessonBookingOptions } from '../services/lesson/bookingOptions';
+import { confirmLessonNoShow } from '../services/lesson/confirmNoShow';
+
+export async function confirmLessonNoShowHandler(req: Request, res: Response) {
+	const actor = requireUser(req);
+	const { lessonId } = parseRequestPart(
+		lessonRatingParamsSchema,
+		req.params,
+		'params',
+	);
+	const expected = parseRequestPart(
+		expectedLessonTimeSchema,
+		req.body,
+		'body',
+	);
+	return sendJsonSuccess(
+		res,
+		await confirmLessonNoShow(actor, lessonId, expected),
+		200,
+	);
+}
 
 async function getLessonBookingOptionsHandler(req: Request, res: Response) {
 	const user = requireUser(req);

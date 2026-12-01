@@ -1,6 +1,7 @@
 import { Role } from '@prisma/client';
 import { AppError } from '../../lib/http/AppError';
 import { getPrisma } from '../../lib/prisma';
+import { getPracticeLessonSettlement } from '../../lib/practice-lesson-settlement';
 import { assertActorCanBookLessonForCourse } from './bookingRules';
 import {
 	mapLessonRowToDto,
@@ -157,6 +158,9 @@ export async function getLessonById(
 			startTime: base.startTime,
 			endTime: base.endTime,
 			status: base.status,
+			...(existing.lessonType === 'PRACTICE' && {
+				settlement: getPracticeLessonSettlement(existing),
+			}),
 			createdAt: base.createdAt,
 			instructor: mapPersonToLessonDetailDto(existing.instructorProfile),
 			student: mapPersonToLessonDetailDto(existing.studentProfile),

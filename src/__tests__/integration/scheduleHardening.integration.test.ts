@@ -25,6 +25,9 @@ import {
 	polishTodayYyyymmdd,
 } from '../../lib/polishScheduleTime';
 import { getStudentPracticeSummary } from '../../services/students/practiceSummary';
+import { confirmLessonNoShow } from '../../services/lesson/confirmNoShow';
+import { getLessonById } from '../../services/lesson/readModel';
+import { listCoursesForCurrentUser } from '../../services/course/queries';
 import { listSchoolAvailabilitySlots } from '../../services/school-availability/queries';
 import { schoolAvailabilitySlotsQuerySchema } from '../../schemas/school-availability.schemas';
 import { createInstructorEvent } from '../../services/event/writeModel';
@@ -585,12 +588,129 @@ describe('schedule write hardening with PostgreSQL', () => {
 				scheduledMinutes: 360,
 				remainingMinutes: 720,
 				pendingSettlementMinutes: 0,
+				noShowMinutes: 0,
 				canBook: true,
 			});
 		} finally {
 			await prisma.lesson.deleteMany({
 				where: { id: { in: lessons.map((row) => row.id) } },
 			});
+		}
+	});
+
+	it('reclassifies 90 pending minutes once, independent of a coincident instructor event', async () => {
+		const course = await prisma.course.create({
+			data: {
+				schoolId: ids.schoolId,
+				courseTypeId: ids.courseTypeId,
+				name: 'Five-hour attendance package',
+				category: 'B',
+				kind: CourseKind.EXTRA,
+				totalHours: 5,
+				participants: { create: { studentId: ids.studentId } },
+			},
+		});
+		const day = addDays(testDate, -12);
+		const startTime = instant('08:00', day);
+		const endTime = instant('09:30', day);
+		const student = { id: ids.studentUserId, role: Role.STUDENT };
+		const practiceSummary = () =>
+			getStudentPracticeSummary(actor, ids.studentUserId, course.id);
+		try {
+			const lesson = await prisma.lesson.create({
+				data: {
+					courseId: course.id,
+					studentId: ids.studentId,
+					instructorId: ids.instructorId,
+					lessonType: LessonType.PRACTICE,
+					vehicleId: ids.vehicleId,
+					startTime,
+					endTime,
+				},
+			});
+			const event = await prisma.instructorEvent.create({
+				data: {
+					courseId: course.id,
+					schoolId: ids.schoolId,
+					instructorId: ids.instructorId,
+					type: EventType.DRIVE,
+					vehicleId: ids.vehicleId,
+					status: EventStatus.NO_SHOW,
+					startTime,
+					endTime,
+					participants: { create: { studentId: ids.studentId } },
+				},
+			});
+			expect(await practiceSummary()).toMatchObject({
+				totalMinutes: 300,
+				completedMinutes: 0,
+				pendingSettlementMinutes: 90,
+				noShowMinutes: 0,
+				remainingMinutes: 210,
+			});
+			expect(
+				(await getLessonById(actor, lesson.id)).lesson.settlement,
+			).toEqual({
+				packageMinutes: 90,
+				drivenMinutes: 0,
+				instructorCreditedMinutes: 0,
+			});
+			await confirmLessonNoShow(actor, lesson.id, {
+				expectedStartTime: startTime.toISOString(),
+				expectedEndTime: endTime.toISOString(),
+			});
+			expect(await practiceSummary()).toMatchObject({
+				totalMinutes: 300,
+				completedMinutes: 0,
+				pendingSettlementMinutes: 0,
+				noShowMinutes: 90,
+				remainingMinutes: 210,
+			});
+			const detail = (await getLessonById(actor, lesson.id)).lesson;
+			expect(detail.instructor.id).toBe(ids.instructorId);
+			expect(detail.settlement).toEqual({
+				packageMinutes: 90,
+				drivenMinutes: 0,
+				instructorCreditedMinutes: 90,
+			});
+			const courses = await listCoursesForCurrentUser(
+				student.id,
+				student.role,
+			);
+			expect(courses.find((item) => item.id === course.id)).toMatchObject(
+				{
+					completedMinutes: 0,
+					bookedMinutes: 90,
+					remainingBookableMinutes: 210,
+					progress: 0,
+				},
+			);
+			const { items } = await getMySchedule(student, {
+				dateFrom: day,
+				dateTo: day,
+			});
+			expect(items).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({
+						id: lesson.id,
+						kind: 'lesson',
+						status: 'NO_SHOW',
+					}),
+					expect.objectContaining({
+						id: event.id,
+						kind: 'instructor_event',
+						status: 'NO_SHOW',
+					}),
+				]),
+			);
+			const studentLesson = items.find((item) => item.id === lesson.id);
+			expect(studentLesson).not.toHaveProperty('noShowConfirmedByUserId');
+			expect(studentLesson).not.toHaveProperty('studentCancellation');
+		} finally {
+			await prisma.instructorEvent.deleteMany({
+				where: { courseId: course.id },
+			});
+			await prisma.course.delete({ where: { id: course.id } });
 		}
 	});
 

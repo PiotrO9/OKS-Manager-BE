@@ -1,4 +1,5 @@
 import { LessonStatus, LessonType } from '@prisma/client';
+import type { getPracticeLessonSettlement } from '../../lib/practice-lesson-settlement';
 
 export type LessonDto = {
 	id: string;
@@ -58,6 +59,7 @@ export type LessonWithDetailsDto = Omit<
 	assignedCourseInstructor: { id: string; name: string } | null;
 	bookingMaxDaysAhead: number;
 	schoolWorkingDaysMask: number;
+	settlement?: ReturnType<typeof getPracticeLessonSettlement>;
 };
 
 export function mapLessonRowToDto(row: {

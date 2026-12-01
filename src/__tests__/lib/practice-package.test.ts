@@ -1,6 +1,7 @@
 import { LessonStatus, type Prisma } from '@prisma/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getCoursePracticePackageBalance } from '../../lib/lesson-scheduling';
+import { getPracticeLessonSettlement } from '../../lib/practice-lesson-settlement';
 
 const now = new Date('2026-11-29T12:00:00Z');
 function lesson(status: LessonStatus, minutes: number, endsIn: number) {
@@ -14,6 +15,31 @@ function lesson(status: LessonStatus, minutes: number, endsIn: number) {
 
 describe('practice package balance', () => {
 	afterEach(() => vi.restoreAllMocks());
+
+	for (const minutes of [60, 90, 120]) {
+		it.each([
+			[LessonStatus.NO_SHOW, minutes, 0, minutes],
+			[LessonStatus.COMPLETED, minutes, minutes, minutes],
+			[LessonStatus.SCHEDULED, minutes, 0, 0],
+			[LessonStatus.CANCELLED, 0, 0, 0],
+		] as const)(
+			`settles %s for a ${minutes}-minute practice lesson`,
+			(
+				status,
+				packageMinutes,
+				drivenMinutes,
+				instructorCreditedMinutes,
+			) => {
+				expect(
+					getPracticeLessonSettlement(lesson(status, minutes, 0)),
+				).toEqual({
+					packageMinutes,
+					drivenMinutes,
+					instructorCreditedMinutes,
+				});
+			},
+		);
+	}
 
 	it('counts an ongoing lesson once, and moves it to pending settlement at its exact end', async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
@@ -39,6 +65,7 @@ describe('practice package balance', () => {
 		).resolves.toEqual({
 			completedMinutes: 90,
 			pendingSettlementMinutes: 45,
+			noShowMinutes: 0,
 			scheduledMinutes: 105,
 			bookedMinutes: 240,
 			remainingMinutes: 0,

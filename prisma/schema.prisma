@@ -22,6 +22,7 @@ enum LessonStatus {
   SCHEDULED
   COMPLETED
   CANCELLED
+  NO_SHOW
 }
 
 enum PaymentPlanType {
@@ -96,6 +97,7 @@ model User {
   accountActionsMade  AccountAction[]    @relation("AccountActionActor")
   accountActionsFor   AccountAction[]    @relation("AccountActionTarget")
   cancelledLessons    Lesson[]           @relation("LessonCancellationActor")
+  noShowsConfirmed    Lesson[]           @relation("LessonNoShowActor")
 
   @@index([role], name: "idx_users_role")
   @@map("users")
@@ -471,6 +473,8 @@ model Lesson {
   status            LessonStatus @default(SCHEDULED) @map("status")
   cancelledAt       DateTime?    @map("cancelled_at")
   cancelledByUserId String?      @map("cancelled_by_user_id") @db.Uuid
+  noShowConfirmedAt DateTime?    @map("no_show_confirmed_at")
+  noShowConfirmedByUserId String? @map("no_show_confirmed_by_user_id") @db.Uuid
   createdAt         DateTime     @default(now()) @map("created_at")
   deletedAt         DateTime?    @map("deleted_at")
 
@@ -480,6 +484,7 @@ model Lesson {
   vehicle           Vehicle?          @relation("VehicleLessons", fields: [vehicleId], references: [id])
   lessonRating      LessonRating?     @relation("LessonToRating")
   cancelledBy       User?             @relation("LessonCancellationActor", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
+  noShowConfirmedBy User?             @relation("LessonNoShowActor", fields: [noShowConfirmedByUserId], references: [id], onDelete: SetNull)
 
   @@index([instructorId, startTime], name: "idx_lessons_instructor_id_start_time")
   @@index([vehicleId, startTime], name: "idx_lessons_vehicle_id_start_time")

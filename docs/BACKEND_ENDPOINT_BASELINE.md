@@ -182,6 +182,7 @@ Mounted at `/lessons`, routes in `src/routes/lessons.routes.ts`.
 | GET | `/lessons/booking-options` | `getLessonBookingOptionsHandler` | bearer, min role `MANAGER` | 200 |
 | POST | `/lessons/me` | `postOwnLessonHandler` | bearer, exact role `STUDENT` | 201 |
 | PATCH | `/lessons/:lessonId/cancel` | `cancelOwnLessonHandler` | bearer, exact role `STUDENT` | 200 |
+| PATCH | `/lessons/:lessonId/no-show` | `confirmLessonNoShowHandler` | bearer, exact role `MANAGER`, own school | 200 |
 | POST | `/lessons/:lessonId/rating` | `postLessonRatingHandler` | bearer, exact role `STUDENT` | 201 |
 | GET | `/lessons/:lessonId/rating` | `getLessonRatingHandler` | bearer, exact role `STUDENT` | 200 |
 | GET | `/lessons/:id/instructor-options` | `getLessonInstructorOptionsHandler` | bearer, min role `MANAGER` | 200 |
