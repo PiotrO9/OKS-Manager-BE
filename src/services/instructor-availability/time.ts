@@ -69,13 +69,16 @@ export function subtractWindows(
 export function splitWindowIntoSlots(
 	window: TimeWindow,
 	slotDurationMinutes: number,
+	startGrid?: { stepMinutes: number; fullHour: boolean },
 ): TimeWindow[] {
 	const slots: TimeWindow[] = [];
-	let cursor = window.start;
+	let cursor = startGrid?.fullHour
+		? Math.ceil(window.start / 60) * 60
+		: window.start;
 
 	while (cursor + slotDurationMinutes <= window.end) {
 		slots.push({ start: cursor, end: cursor + slotDurationMinutes });
-		cursor += slotDurationMinutes;
+		cursor += startGrid?.stepMinutes ?? slotDurationMinutes;
 	}
 
 	return slots;

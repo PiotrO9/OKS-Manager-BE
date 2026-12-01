@@ -1,5 +1,6 @@
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import {
+	z,
 	createDrivingSchoolBodySchema,
 	drivingSchoolIdParamsSchema,
 	okDataSchema,
@@ -126,14 +127,35 @@ export function registerDrivingSchoolPaths(registry: OpenAPIRegistry): void {
 		summary:
 			'Agregowana lista slotów dostępności instruktorów szkoły (ADMIN, MANAGER, INSTRUCTOR, STUDENT)',
 		description:
-			'Parametr lessonType jest zarezerwowany (MVP bez wpływu na wynik). excludeMyLessons domyślnie true dla STUDENT. courseId ogranicza wynik do instruktorów i pojazdów odpowiedniej kategorii. MANAGER lub ADMIN może dodatkowo podać studentUserId uczestnika tego kursu, aby pominąć jego zajęte terminy (jazdy i wydarzenia).',
+			'Parametr lessonType jest zarezerwowany (MVP bez wpływu na wynik). excludeMyLessons domyślnie true dla STUDENT. courseId ogranicza wynik do instruktorów i pojazdów odpowiedniej kategorii. MANAGER lub ADMIN może dodatkowo podać studentUserId uczestnika tego kursu, aby pominąć jego zajęte terminy (jazdy i wydarzenia). includeVehicleConflicts=true wymaga kursanta, kursu i jednego dnia jazd praktycznych w widoku biura. Wynik zawiera również przedziały zablokowane brakiem pojazdu. total obejmuje wtedy oba rodzaje wpisów.',
 		security: [{ bearerAuth: [] }],
 		request: {
 			params: drivingSchoolIdParamsSchema,
 			query: schoolAvailabilitySlotsQuerySchema,
 		},
 		responses: stdBearerResponses({
-			200: okDataUnknown('slots + total'),
+			200: okDataSchema(
+				'slots + total',
+				z.object({
+					slots: z.array(
+						z.object({
+							instructorId: z.string().uuid(),
+							instructorFirstName: z.string(),
+							instructorLastName: z.string(),
+							date: z.string(),
+							startTime: z.string(),
+							endTime: z.string(),
+							availability: z
+								.enum(['available', 'blocked'])
+								.optional(),
+							reasonCode: z
+								.literal('NO_VEHICLE_FOR_FULL_SLOT')
+								.optional(),
+						}),
+					),
+					total: z.number().int(),
+				}),
+			),
 		}),
 	});
 }

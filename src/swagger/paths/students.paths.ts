@@ -51,6 +51,13 @@ export function registerStudentPaths(registry: OpenAPIRegistry): void {
 				z.object({
 					courseId: z.string().uuid(),
 					canBook: z.boolean(),
+					planningDuration: z
+						.object({
+							defaultMinutes: z.number().int(),
+							minMinutes: z.number().int(),
+							maxMinutes: z.number().int(),
+						})
+						.nullable(),
 					totalMinutes: z.number().nullable(),
 					completedMinutes: z.number().nullable(),
 					scheduledMinutes: z.number().nullable(),

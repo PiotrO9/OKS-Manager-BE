@@ -9,6 +9,8 @@ export type SchoolSlotItemDto = {
 	date: string;
 	startTime: string;
 	endTime: string;
+	availability?: 'available' | 'blocked';
+	reasonCode?: 'NO_VEHICLE_FOR_FULL_SLOT';
 };
 
 export type ListSchoolSlotsResult = {
@@ -20,6 +22,13 @@ export type SchoolSlotAccess = {
 	id: string;
 	slotDurationMinutes: number;
 	bookingMaxDaysAhead: number;
+	workingDaysMask: number;
+	slotMustStartFullHour: boolean;
+	planningDuration: {
+		defaultMinutes: number;
+		minMinutes: number;
+		maxMinutes: number;
+	};
 };
 
 export type InstructorMeta = {

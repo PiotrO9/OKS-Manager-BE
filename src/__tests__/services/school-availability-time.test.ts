@@ -330,6 +330,7 @@ describe('student busy lessons in Polish school slots', () => {
 			'2026-10-07',
 			'2026-10-07',
 			60,
+			undefined,
 		);
 		expect(result.total).toBe(2);
 	});

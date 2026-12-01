@@ -14,6 +14,34 @@ export interface ScheduleOptionsPolicy extends ScheduleDurationPolicy {
 	startStepMinutes: number;
 }
 
+interface PracticeDurationSettings {
+	practiceMinDurationMinutes: number;
+	practiceMaxDurationMinutes: number;
+}
+
+function practiceDurationPolicy(settings: PracticeDurationSettings | null) {
+	return {
+		minDurationMinutes: settings?.practiceMinDurationMinutes ?? 60,
+		maxDurationMinutes: settings?.practiceMaxDurationMinutes ?? 120,
+	};
+}
+
+export function practicePlanningDuration(
+	settings:
+		(PracticeDurationSettings & { slotDurationMinutes: number }) | null,
+) {
+	const { minDurationMinutes: minMinutes, maxDurationMinutes: maxMinutes } =
+		practiceDurationPolicy(settings);
+	return {
+		defaultMinutes: Math.min(
+			maxMinutes,
+			Math.max(minMinutes, settings?.slotDurationMinutes ?? 60),
+		),
+		minMinutes,
+		maxMinutes,
+	};
+}
+
 function durationPolicyFromSettings(
 	settings: {
 		practiceMinDurationMinutes: number;
@@ -30,10 +58,7 @@ function durationPolicyFromSettings(
 		};
 	}
 
-	return {
-		minDurationMinutes: settings?.practiceMinDurationMinutes ?? 60,
-		maxDurationMinutes: settings?.practiceMaxDurationMinutes ?? 120,
-	};
+	return practiceDurationPolicy(settings);
 }
 
 export async function resolveScheduleDurationPolicy(

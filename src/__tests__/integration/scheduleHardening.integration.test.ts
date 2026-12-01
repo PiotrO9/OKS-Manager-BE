@@ -583,6 +583,11 @@ describe('schedule write hardening with PostgreSQL', () => {
 				),
 			).toEqual({
 				courseId: ids.courseId,
+				planningDuration: {
+					defaultMinutes: 60,
+					minMinutes: 60,
+					maxMinutes: 120,
+				},
 				totalMinutes: 1800,
 				completedMinutes: 720,
 				scheduledMinutes: 360,
@@ -914,6 +919,142 @@ describe('schedule write hardening with PostgreSQL', () => {
 			).rejects.toMatchObject({ statusCode: 403 });
 		} finally {
 			await prisma.course.delete({ where: { id: course.id } });
+		}
+	});
+
+	it('explains only vehicle conflicts in office planning and preserves the same start for shorter lessons', async () => {
+		const date = addDays(testDate, 21);
+		const query = schoolAvailabilitySlotsQuerySchema.parse({
+			dateFrom: date,
+			dateTo: date,
+			courseId: ids.courseId,
+			studentUserId: ids.studentUserId,
+			instructorIds: ids.secondInstructorId,
+			timeFrom: '10:00',
+			timeTo: '12:30',
+			slotDurationMinutes: 90,
+			includeVehicleConflicts: 'true',
+			limit: 1,
+		});
+		const read = (overrides: Partial<typeof query> = {}) =>
+			listSchoolAvailabilitySlots(actor, ids.schoolId, {
+				...query,
+				...overrides,
+			});
+		const events = await prisma.instructorEvent.createManyAndReturn({
+			data: [
+				{ start: '09:00', end: '10:00', vehicleId: ids.vehicleId },
+				{ start: '11:00', end: '11:30', vehicleId: ids.vehicleId },
+				{
+					start: '10:00',
+					end: '11:00',
+					vehicleId: ids.secondVehicleId,
+				},
+			].map(({ start, end, vehicleId }) => ({
+				schoolId: ids.schoolId,
+				instructorId: ids.instructorId,
+				vehicleId,
+				type: EventType.DRIVE,
+				startTime: instant(start, date),
+				endTime: instant(end, date),
+			})),
+			select: { id: true, vehicleId: true },
+		});
+		try {
+			const first = await read();
+			expect(first).toMatchObject({
+				total: 2,
+				slots: [
+					{
+						startTime: '10:00',
+						endTime: '11:30',
+						availability: 'blocked',
+						reasonCode: 'NO_VEHICLE_FOR_FULL_SLOT',
+					},
+				],
+			});
+			const second = await read({ offset: 1 });
+			expect(second).toMatchObject({
+				total: 2,
+				slots: [
+					{
+						startTime: '11:00',
+						endTime: '12:30',
+						availability: 'available',
+					},
+				],
+			});
+			const shorter = await read({ slotDurationMinutes: 60 });
+			expect(shorter.slots[0]).toMatchObject({
+				startTime: '10:00',
+				endTime: '11:00',
+				availability: 'available',
+			});
+			expect(shorter.slots[0]).not.toHaveProperty('reasonCode');
+			const legacy = await read({
+				includeVehicleConflicts: false,
+				slotDurationMinutes: 60,
+			});
+			expect(legacy.slots[0]).not.toHaveProperty('availability');
+			const student = { id: ids.studentUserId, role: Role.STUDENT };
+			await expect(
+				listSchoolAvailabilitySlots(student, ids.schoolId, {
+					...query,
+					studentUserId: undefined,
+				}),
+			).rejects.toMatchObject({ statusCode: 403 });
+			const self = await listSchoolAvailabilitySlots(
+				student,
+				ids.schoolId,
+				{
+					...query,
+					studentUserId: undefined,
+					includeVehicleConflicts: false,
+				},
+			);
+			expect(
+				self.slots.every(
+					(s) => s.startTime !== '10:00' && !('reasonCode' in s),
+				),
+			).toBe(true);
+			await expect(
+				read({ slotDurationMinutes: 30 }),
+			).rejects.toMatchObject({ statusCode: 400 });
+			await expect(
+				read({ studentUserId: undefined }),
+			).rejects.toMatchObject({ statusCode: 400 });
+			await expect(
+				read({ studentUserId: ids.foreignStudentUserId }),
+			).rejects.toMatchObject({ statusCode: 404 });
+			expect(
+				await getStudentPracticeSummary(
+					actor,
+					ids.studentUserId,
+					ids.courseId,
+				),
+			).toMatchObject({
+				planningDuration: {
+					defaultMinutes: 60,
+					minMinutes: 60,
+					maxMinutes: 120,
+				},
+			});
+			await prisma.eventParticipant.create({
+				data: {
+					eventId: events.find(
+						(e) => e.vehicleId === ids.secondVehicleId,
+					)!.id,
+					studentId: ids.studentId,
+				},
+			});
+			const busyStudent = await read();
+			expect(
+				busyStudent.slots.map((slot) => slot.startTime),
+			).not.toContain('10:00');
+		} finally {
+			await prisma.instructorEvent.deleteMany({
+				where: { id: { in: events.map((e) => e.id) } },
+			});
 		}
 	});
 

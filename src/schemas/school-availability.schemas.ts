@@ -120,6 +120,11 @@ export const schoolAvailabilitySlotsQuerySchema = slotsQueryBaseSchema
 				preprocessWeekdays,
 				z.array(z.number().int().min(0).max(6)).optional(),
 			),
+			includeVehicleConflicts: z.preprocess(
+				(value) =>
+					value === 'true' ? true : value === 'false' ? false : value,
+				z.boolean().optional(),
+			),
 			slotDurationMinutes: zodPreprocessOptionalPositiveInt(
 				z.number().int().min(15).max(240),
 			),

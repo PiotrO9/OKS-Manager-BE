@@ -18,6 +18,7 @@ export async function generateSlotsInternal(
 	dateFrom: string,
 	dateTo: string,
 	slotDurationMinutes: number,
+	startGrid?: { stepMinutes: number; fullHour: boolean },
 ): Promise<SlotDto[]> {
 	const from = yyyymmddToDate(dateFrom);
 	const to = yyyymmddToDate(dateTo);
@@ -33,6 +34,7 @@ export async function generateSlotsInternal(
 				const daySlots = splitWindowIntoSlots(
 					window,
 					slotDurationMinutes,
+					startGrid,
 				);
 				for (const slot of daySlots) {
 					slots.push({

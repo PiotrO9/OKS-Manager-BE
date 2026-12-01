@@ -2,6 +2,7 @@ import { CourseKind, CourseParticipantStatus, Role } from '@prisma/client';
 import { AppError } from '../../lib/http/AppError';
 import { getCoursePracticePackageBalance } from '../../lib/lesson-scheduling';
 import { getPrisma } from '../../lib/prisma';
+import { practicePlanningDuration } from '../schedule-validation/policy';
 import { assertActorCanListStudentsForSchool } from './access';
 import { resolveActiveStudentSchoolId } from './schoolResolver';
 
@@ -32,7 +33,24 @@ export async function getStudentPracticeSummary(
 			status: true,
 			studentId: true,
 			student: { select: { user: { select: { isActive: true } } } },
-			course: { select: { kind: true, totalHours: true, status: true } },
+			course: {
+				select: {
+					kind: true,
+					totalHours: true,
+					status: true,
+					school: {
+						select: {
+							settings: {
+								select: {
+									slotDurationMinutes: true,
+									practiceMinDurationMinutes: true,
+									practiceMaxDurationMinutes: true,
+								},
+							},
+						},
+					},
+				},
+			},
 		},
 	});
 	if (!enrollment) throw AppError.notFound('Student course not found');
@@ -46,6 +64,7 @@ export async function getStudentPracticeSummary(
 			pendingSettlementMinutes: null,
 			noShowMinutes: null,
 			remainingMinutes: null,
+			planningDuration: null,
 			canBook: false,
 		};
 	}
@@ -69,6 +88,7 @@ export async function getStudentPracticeSummary(
 		pendingSettlementMinutes,
 		noShowMinutes,
 		remainingMinutes,
+		planningDuration: practicePlanningDuration(course.school.settings),
 		canBook:
 			course.status === 'active' &&
 			enrollment.status === CourseParticipantStatus.ACTIVE &&

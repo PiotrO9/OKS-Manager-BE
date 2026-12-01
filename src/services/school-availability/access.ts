@@ -1,4 +1,5 @@
 import { Role } from '@prisma/client';
+import { practicePlanningDuration } from '../schedule-validation/policy';
 import { AppError } from '../../lib/http/AppError';
 import { getPrisma } from '../../lib/prisma';
 import type { Actor, SchoolSlotAccess } from './types';
@@ -17,6 +18,10 @@ export async function loadSchoolAndAssertSlotAccess(
 			settings: {
 				select: {
 					slotDurationMinutes: true,
+					practiceMinDurationMinutes: true,
+					practiceMaxDurationMinutes: true,
+					workingDaysMask: true,
+					slotMustStartFullHour: true,
 					bookingMaxDaysAhead: true,
 				},
 			},
@@ -72,5 +77,8 @@ export async function loadSchoolAndAssertSlotAccess(
 		id: school.id,
 		slotDurationMinutes,
 		bookingMaxDaysAhead,
+		planningDuration: practicePlanningDuration(school.settings),
+		workingDaysMask: school.settings?.workingDaysMask || 62,
+		slotMustStartFullHour: school.settings?.slotMustStartFullHour ?? false,
 	};
 }
