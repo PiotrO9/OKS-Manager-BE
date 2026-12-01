@@ -82,8 +82,8 @@ export function buildVehicleCreateData(
 		schoolId,
 		name: payload.name,
 		registrationNumber: payload.registrationNumber,
-		inspectionDate: payload.inspectionDate,
-		insuranceDate: payload.insuranceDate,
+		inspectionDate: payload.inspectionDate ?? null,
+		insuranceDate: payload.insuranceDate ?? null,
 		brand: optional.brand,
 		model: optional.model,
 		photoUrl: optional.photoUrl,
@@ -105,8 +105,12 @@ export function buildVehicleUpdateData(
 	return {
 		name: payload.name,
 		registrationNumber: payload.registrationNumber,
-		inspectionDate: payload.inspectionDate,
-		insuranceDate: payload.insuranceDate,
+		...(payload.inspectionDate !== undefined && {
+			inspectionDate: payload.inspectionDate,
+		}),
+		...(payload.insuranceDate !== undefined && {
+			insuranceDate: payload.insuranceDate,
+		}),
 		...optional,
 		...(payload.supportedCourseTypeIds === undefined
 			? {}

@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import multer from 'multer';
 import {
+	listHistory,
+	previewHistory,
+	addHistory,
+} from '../controllers/vehicleHistory.controller';
+import {
 	deleteVehicle,
 	getVehicleById,
 	listVehiclesBySchool,
@@ -20,6 +25,24 @@ const vehiclePhotoUpload = multer({
 
 function createVehiclesRouter() {
 	const router = Router();
+	router.get(
+		'/:id/history',
+		authMiddleware,
+		requireMinRole('MANAGER'),
+		asyncHandler(listHistory),
+	);
+	router.post(
+		'/:id/history/preview',
+		authMiddleware,
+		requireMinRole('MANAGER'),
+		asyncHandler(previewHistory),
+	);
+	router.post(
+		'/:id/history',
+		authMiddleware,
+		requireMinRole('MANAGER'),
+		asyncHandler(addHistory),
+	);
 
 	router.get(
 		'/',

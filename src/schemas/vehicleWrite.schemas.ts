@@ -159,8 +159,8 @@ export function parseVehicleWriteBody(
 			supportedCourseTypeIds?: string[];
 			name: string;
 			registrationNumber: string;
-			inspectionDate: Date | null;
-			insuranceDate: Date | null;
+			inspectionDate?: Date | null;
+			insuranceDate?: Date | null;
 			optional: OptionalVehicleFields | OptionalVehiclePatch;
 	  }
 	| { ok: false; error: string } {
@@ -218,8 +218,12 @@ export function parseVehicleWriteBody(
 		ok: true,
 		name,
 		registrationNumber,
-		inspectionDate: inspectionDate.value,
-		insuranceDate: insuranceDate.value,
+		...(mode === 'create' || 'inspectionDate' in body
+			? { inspectionDate: inspectionDate.value }
+			: {}),
+		...(mode === 'create' || 'insuranceDate' in body
+			? { insuranceDate: insuranceDate.value }
+			: {}),
 		optional: optionalFields.data,
 		...(Array.isArray(rawIds)
 			? { supportedCourseTypeIds: [...new Set(rawIds as string[])] }

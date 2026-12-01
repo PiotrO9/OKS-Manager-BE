@@ -331,7 +331,7 @@ addGenericRoutes(
 );
 addGenericRoutes(
 	'/vehicles',
-	`GET:/ GET:/:id POST:/ POST:/:id/photo PATCH:/:id/status PATCH:/:id DELETE:/:id`,
+	`GET:/ GET:/:id GET:/:id/history POST:/:id/history/preview POST:/:id/history POST:/ POST:/:id/photo PATCH:/:id/status PATCH:/:id DELETE:/:id`,
 );
 addGenericRoutes('/courses', `GET:/ GET:/:id PATCH:/:id DELETE:/:id POST:/`);
 addGenericRoutes('/course-types', `GET:/`);

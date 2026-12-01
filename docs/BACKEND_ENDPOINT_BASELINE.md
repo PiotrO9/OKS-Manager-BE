@@ -125,6 +125,9 @@ Mounted at `/vehicles`, routes in `src/routes/vehicles.routes.ts`.
 | --- | --- | --- | --- | --- |
 | GET | `/vehicles` | `listVehiclesBySchool` | bearer, min role `MANAGER` | 200 |
 | GET | `/vehicles/:id` | `getVehicleById` | bearer, min role `MANAGER` | 200 |
+| GET | `/vehicles/:id/history` | `listHistory` | bearer, min role `MANAGER`, active owned vehicle | 200 |
+| POST | `/vehicles/:id/history/preview` | `previewHistory` | bearer, min role `MANAGER`, active owned vehicle | 200 |
+| POST | `/vehicles/:id/history` | `addHistory` | bearer, min role `MANAGER`, active owned vehicle | 201, 200 on replay |
 | POST | `/vehicles` | `upsertVehicle` | bearer, min role `MANAGER` | 200/201 from service result |
 | POST | `/vehicles/:id/photo` | `uploadVehiclePhoto` | bearer, min role `MANAGER`, multipart `file`, max 4 MB | 200 |
 | PATCH | `/vehicles/:id/status` | `updateVehicleStatus` | bearer, min role `MANAGER` | 200 |

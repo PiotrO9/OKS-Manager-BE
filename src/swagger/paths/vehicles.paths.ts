@@ -1,7 +1,13 @@
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import {
+	historyListQuerySchema,
+	historyPreviewSchema,
+	historyCreateSchema,
+} from '../../schemas/vehicleHistory.schemas';
+import {
 	okDataSchema,
 	okDataUnknown,
+	clientError,
 	stdBearerResponses,
 	vehicleAvailabilityStatusSchema,
 	vehicleDataSchema,
@@ -11,6 +17,98 @@ import {
 } from './shared';
 
 export function registerVehiclePaths(registry: OpenAPIRegistry): void {
+	const entry = z.object({
+		id: z.uuid(),
+		type: z.enum([
+			'INSPECTION',
+			'INSURANCE_RENEWAL',
+			'TIRE_CHANGE',
+			'REPAIR',
+		]),
+		eventDate: z.iso.date(),
+		validUntil: z.iso.date().nullable(),
+		note: z.string().nullable(),
+		createdAt: z.iso.datetime(),
+	});
+	const documents = z.object({
+		insuranceDate: z.iso.date().nullable(),
+		inspectionDate: z.iso.date().nullable(),
+	});
+	const result = z.object({
+		entry,
+		documents,
+		effect: z.enum(['RECORDED', 'UPDATED', 'ARCHIVED']),
+	});
+	registry.registerPath({
+		method: 'get',
+		path: '/vehicles/{id}/history',
+		tags: ['Vehicles'],
+		security: [{ bearerAuth: [] }],
+		summary: 'Historia serwisowa i dokumenty pojazdu (MANAGER)',
+		request: {
+			params: vehicleIdParamsSchema,
+			query: historyListQuerySchema,
+		},
+		responses: stdBearerResponses({
+			200: okDataSchema(
+				'Do 25 wpisów w kolejności od najnowszego zdarzenia',
+				z.object({
+					entries: z.array(entry),
+					documents,
+					nextCursor: z.uuid().nullable(),
+				}),
+			),
+		}),
+	});
+	registry.registerPath({
+		method: 'post',
+		path: '/vehicles/{id}/history/preview',
+		tags: ['Vehicles'],
+		security: [{ bearerAuth: [] }],
+		summary: 'Sprawdzenie wpływu wpisu na ważność dokumentu (MANAGER)',
+		request: {
+			params: vehicleIdParamsSchema,
+			body: {
+				required: true,
+				content: {
+					'application/json': { schema: historyPreviewSchema },
+				},
+			},
+		},
+		responses: stdBearerResponses({
+			200: okDataSchema(
+				'Podgląd i wersja dokumentu',
+				z.object({
+					effect: z.enum(['UPDATE', 'ARCHIVE', 'CHOICE']),
+					currentValidUntil: z.iso.date().nullable(),
+					documentVersion: z.string(),
+				}),
+			),
+		}),
+	});
+	registry.registerPath({
+		method: 'post',
+		path: '/vehicles/{id}/history',
+		tags: ['Vehicles'],
+		security: [{ bearerAuth: [] }],
+		summary: 'Dodanie wpisu serwisowego lub odnowienia dokumentu (MANAGER)',
+		request: {
+			params: vehicleIdParamsSchema,
+			body: {
+				required: true,
+				content: {
+					'application/json': { schema: historyCreateSchema },
+				},
+			},
+		},
+		responses: stdBearerResponses({
+			201: okDataSchema('Wpis utworzony', result),
+			200: okDataSchema('Powtórzenie zapisu', result),
+			409: clientError(
+				'Dokument zmienił się od podglądu lub wykorzystano identyfikator innego zapisu',
+			),
+		}),
+	});
 	const categories = z
 		.array(z.string().uuid())
 		.min(1)

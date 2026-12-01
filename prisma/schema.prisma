@@ -74,6 +74,7 @@ enum EventStatus {
 // See context/db_constraints.md for recommended SQL snippets.
 
 model User {
+  vehicleHistoryEntries VehicleHistoryEntry[]
   id        String    @id @default(uuid()) @map("id") @db.Uuid
   firstName String    @map("first_name")
   lastName  String    @map("last_name")
@@ -375,6 +376,7 @@ model StudentSchool {
 }
 
 model Vehicle {
+  historyEntries VehicleHistoryEntry[]
   id                 String                    @id @default(uuid()) @map("id") @db.Uuid
   schoolId           String                    @map("school_id") @db.Uuid
   name               String                    @map("name")
@@ -401,6 +403,41 @@ model Vehicle {
 
   @@unique([schoolId, registrationNumber], name: "uq_vehicles_school_id_registration_number")
   @@map("vehicles")
+}
+
+enum VehicleHistoryType {
+  REPAIR
+  TIRE_CHANGE
+  INSPECTION
+  INSURANCE_RENEWAL
+}
+
+enum VehicleHistoryEffect {
+  RECORDED
+  UPDATED
+  ARCHIVED
+}
+
+model VehicleHistoryEntry {
+  id              String @id @default(uuid()) @db.Uuid
+  vehicleId       String @map("vehicle_id") @db.Uuid
+  createdByUserId String @map("created_by_user_id") @db.Uuid
+  type            VehicleHistoryType
+  eventDate       DateTime @map("event_date") @db.Date
+  validUntil      DateTime? @map("valid_until") @db.Date
+  note            String? @db.VarChar(500)
+  createdAt       DateTime @default(now()) @map("created_at")
+  clientRequestId String @map("client_request_id") @db.Uuid
+  requestHash     String @map("request_hash") @db.Char(64)
+  effect          VehicleHistoryEffect
+  resultingInsuranceDate DateTime? @map("resulting_insurance_date") @db.Date
+  resultingInspectionDate DateTime? @map("resulting_inspection_date") @db.Date
+  vehicle         Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  author          User @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([vehicleId, clientRequestId])
+  @@index([vehicleId, eventDate, createdAt, id], map: "idx_vehicle_history_chronology")
+  @@map("vehicle_history_entries")
 }
 
 model CourseType {
