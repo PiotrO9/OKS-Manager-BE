@@ -72,6 +72,8 @@ Mounted at `/instructors`, routes in `src/routes/instructors.routes.ts`.
 | GET | `/instructors` | `listInstructorsBySchool` | bearer, min role `MANAGER` | 200 |
 | GET | `/instructors/:id` | `getInstructorById` | bearer, min role `MANAGER` | 200 |
 | GET | `/instructors/:id/ratings` | `listInstructorLessonRatingsHandler` | bearer, min role `MANAGER` | 200 |
+| GET | `/instructors/me/monthly-report` | `getInstructorMonthlyReport` | bearer, exact role `INSTRUCTOR`, own school; JSON or CSV | 200 |
+| GET | `/instructors/:instructorId/monthly-report` | `getInstructorMonthlyReport` | bearer, min role `MANAGER`, instructor in authorized school; JSON or CSV | 200 |
 | POST | `/instructors/:id/schools` | `assignInstructorToSchool` | bearer, min role `MANAGER` | 200 |
 | PUT | `/instructors/:id/school` | `assignInstructorToSchool` | bearer, min role `MANAGER` | 200 |
 | PATCH | `/instructors/:id` | `patchInstructor` | bearer, min role `MANAGER` | 200 |

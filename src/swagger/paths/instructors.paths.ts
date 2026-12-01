@@ -1,5 +1,10 @@
 import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import {
+	monthlyReportParamsSchema,
+	monthlyReportQuerySchema,
+	reportStatusSchema,
+} from '../../schemas/monthlyReport.schemas';
+import {
 	assignInstructorToSchoolBodySchema,
 	availabilityInstructorIdParamsSchema,
 	computeQuerySchema,
@@ -15,9 +20,69 @@ import {
 	schoolIdQuerySchema,
 	slotsQuerySchema,
 	stdBearerResponses,
+	clientError,
+	okDataSchema,
+	z,
 } from './shared';
 
 export function registerInstructorPaths(registry: OpenAPIRegistry): void {
+	const minutes = z.number().int().nonnegative();
+	const report = okDataSchema(
+		'Miesięczne rozliczenie jazd',
+		z.object({
+			month: z.string(),
+			schoolId: z.uuid(),
+			schoolName: z.string(),
+			instructorId: z.uuid(),
+			instructorName: z.string(),
+			reportVersion: z.string(),
+			rows: z.array(
+				z.object({
+					lessonId: z.uuid(),
+					startTime: z.iso.datetime(),
+					endTime: z.iso.datetime(),
+					status: reportStatusSchema,
+					durationMinutes: minutes,
+					creditedMinutes: minutes,
+				}),
+			),
+			summary: z.object({
+				completedMinutes: minutes,
+				noShowMinutes: minutes,
+				cancelledMinutes: minutes,
+				creditedMinutes: minutes,
+			}),
+		}),
+	);
+	for (const own of [true, false]) {
+		registry.registerPath({
+			method: 'get',
+			path: own
+				? '/instructors/me/monthly-report'
+				: '/instructors/{instructorId}/monthly-report',
+			tags: ['Instructors'],
+			summary: own
+				? 'Własne rozliczenie miesiąca (INSTRUCTOR)'
+				: 'Rozliczenie miesiąca instruktora (MANAGER+)',
+			description:
+				'Raport jazd praktycznych według daty rozpoczęcia w Europe/Warsaw. Dla format=csv należy przekazać reportVersion z widoku JSON.',
+			security: [{ bearerAuth: [] }],
+			request: {
+				query: monthlyReportQuerySchema,
+				...(own ? {} : { params: monthlyReportParamsSchema }),
+			},
+			responses: stdBearerResponses({
+				200: {
+					...report,
+					content: {
+						...report.content,
+						'text/csv': { schema: z.string() },
+					},
+				},
+				409: clientError('Dane raportu zmieniły się od czasu odczytu'),
+			}),
+		});
+	}
 	// ── Instructors ─────────────────────────────────────────────────────────
 	registry.registerPath({
 		method: 'get',

@@ -28,6 +28,18 @@ function add(
 
 // Keep this catalog at the HTTP boundary: authorization may reject a request
 // before Express has selected a route, so req.route is unavailable there.
+add(
+	'GET',
+	'/instructors/me/monthly-report',
+	'INSTRUCTOR_OWN_MONTHLY_REPORT',
+	'Odczyt własnego rozliczenia miesiąca',
+);
+add(
+	'GET',
+	'/instructors/:instructorId/monthly-report',
+	'INSTRUCTOR_MONTHLY_REPORT',
+	'Odczyt miesięcznego rozliczenia instruktora',
+);
 add('POST', '/auth/login', 'AUTH_LOGIN', 'Logowanie');
 add('POST', '/auth/register', 'AUTH_REGISTER', 'Rejestracja użytkownika');
 add(
