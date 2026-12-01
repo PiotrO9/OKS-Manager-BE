@@ -187,6 +187,8 @@ Mounted at `/lessons`, routes in `src/routes/lessons.routes.ts`.
 | GET | `/lessons/:lessonId/rating` | `getLessonRatingHandler` | bearer, exact role `STUDENT` | 200 |
 | GET | `/lessons/:id/instructor-options` | `getLessonInstructorOptionsHandler` | bearer, min role `MANAGER` | 200 |
 | GET | `/lessons/:id/student-contact` | `getLessonStudentContactHandler` | bearer, role `INSTRUCTOR`, assigned lesson in current school | 200 |
+| GET | `/lessons/:lessonId/practice-note` | `getPracticeNoteHandler` | bearer, role `INSTRUCTOR`, assigned practical lesson in current school | 200 |
+| PUT | `/lessons/:lessonId/practice-note` | `putPracticeNoteHandler` | bearer, role `INSTRUCTOR`, own note on assigned completed practice lesson | 200 |
 | GET | `/lessons/:id` | `getLessonHandler` | bearer, min role `MANAGER` | 200 |
 | PATCH | `/lessons/:id` | `patchLessonHandler` | bearer, min role `MANAGER` | 200 |
 

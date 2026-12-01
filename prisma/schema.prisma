@@ -98,6 +98,7 @@ model User {
   accountActionsFor   AccountAction[]    @relation("AccountActionTarget")
   cancelledLessons    Lesson[]           @relation("LessonCancellationActor")
   noShowsConfirmed    Lesson[]           @relation("LessonNoShowActor")
+  practiceNotes       LessonPracticeNote[]
 
   @@index([role], name: "idx_users_role")
   @@map("users")
@@ -483,6 +484,7 @@ model Lesson {
   instructorProfile InstructorProfile @relation("InstructorLessons", fields: [instructorId], references: [id])
   vehicle           Vehicle?          @relation("VehicleLessons", fields: [vehicleId], references: [id])
   lessonRating      LessonRating?     @relation("LessonToRating")
+  practiceNote      LessonPracticeNote?
   cancelledBy       User?             @relation("LessonCancellationActor", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
   noShowConfirmedBy User?             @relation("LessonNoShowActor", fields: [noShowConfirmedByUserId], references: [id], onDelete: SetNull)
 
@@ -490,6 +492,19 @@ model Lesson {
   @@index([vehicleId, startTime], name: "idx_lessons_vehicle_id_start_time")
   @@index([studentId, startTime], name: "idx_lessons_student_id_start_time")
   @@map("lessons")
+}
+
+model LessonPracticeNote {
+  lessonId     String   @id @map("lesson_id") @db.Uuid
+  authorUserId String   @map("author_user_id") @db.Uuid
+  text         String   @db.VarChar(500)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  author User   @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@map("lesson_practice_notes")
 }
 
 model InstructorWorkingHoursDefault {

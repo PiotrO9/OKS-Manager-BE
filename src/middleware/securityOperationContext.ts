@@ -204,6 +204,18 @@ add(
 	'Sprawdzenie dostępności grafiku',
 );
 add('POST', '/lessons/me', 'LESSON_SELF_BOOK', 'Rezerwacja jazdy');
+add(
+	'GET',
+	'/lessons/:lessonId/practice-note',
+	'LESSON_PRACTICE_NOTE_READ',
+	'Odczyt wskazówki instruktora',
+);
+add(
+	'PUT',
+	'/lessons/:lessonId/practice-note',
+	'LESSON_PRACTICE_NOTE_WRITE',
+	'Zapis wskazówki instruktora',
+);
 add('PATCH', '/lessons/:lessonId/cancel', 'LESSON_CANCEL', 'Odwołanie jazdy');
 add(
 	'PATCH',

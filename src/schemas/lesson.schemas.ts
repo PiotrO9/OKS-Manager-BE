@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { UUID_PARAM_RE } from '../lib/validation/uuid';
 
+export const practiceNoteBodySchema = z.strictObject({
+	text: z.string().trim().max(500),
+});
+
 export const expectedLessonTimeSchema = z.strictObject({
 	expectedStartTime: z.string().datetime({ offset: true }),
 	expectedEndTime: z.string().datetime({ offset: true }),

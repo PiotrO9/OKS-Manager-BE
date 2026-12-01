@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import {
+	getPracticeNoteHandler,
+	putPracticeNoteHandler,
+} from '../controllers/lessonPracticeNote.controller';
+import {
 	cancelOwnLessonHandler,
 	confirmLessonNoShowHandler,
 	getLessonHandler,
@@ -21,6 +25,18 @@ import {
 
 function createLessonsRouter() {
 	const router = Router();
+	router.get(
+		'/:lessonId/practice-note',
+		authMiddleware,
+		requireRole('INSTRUCTOR'),
+		asyncHandler(getPracticeNoteHandler),
+	);
+	router.put(
+		'/:lessonId/practice-note',
+		authMiddleware,
+		requireRole('INSTRUCTOR'),
+		asyncHandler(putPracticeNoteHandler),
+	);
 	router.patch(
 		'/:lessonId/no-show',
 		authMiddleware,

@@ -2,6 +2,7 @@ import type { OpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import {
 	cancelOwnLessonBodySchema,
 	expectedLessonTimeSchema,
+	practiceNoteBodySchema,
 } from '../../schemas/lesson.schemas';
 import {
 	bookLessonBodySchema,
@@ -23,6 +24,63 @@ import {
 } from './shared';
 
 export function registerLessonPaths(registry: OpenAPIRegistry): void {
+	const practiceNoteResult = okDataSchema(
+		'Wskazówka dotycząca jazdy',
+		z.object({
+			mode: z.enum(['read', 'edit']),
+			courseName: z.string(),
+			note: z
+				.object({
+					text: z.string().max(500),
+					authorName: z.string(),
+					lessonStartTime: z.string().datetime(),
+					updatedAt: z.string().datetime(),
+				})
+				.nullable(),
+		}),
+	);
+	registry.registerPath({
+		method: 'get',
+		path: '/lessons/{lessonId}/practice-note',
+		tags: ['Lessons'],
+		summary: 'Wskazówka dla prowadzącego jazdę praktyczną',
+		description:
+			'Dla zakończonej jazdy zwraca jej notatkę. Dla przyszłej jazdy zwraca ostatnią wskazówkę z wcześniejszej zakończonej jazdy na tym samym kursie dla tego samego kursanta.',
+		security: [{ bearerAuth: [] }],
+		request: { params: lessonRatingParamsSchema },
+		responses: stdBearerResponses({
+			200: practiceNoteResult,
+			403: clientError('Wymagana rola instruktora'),
+			404: clientError('Brak dostępnej jazdy'),
+		}),
+	});
+	registry.registerPath({
+		method: 'put',
+		path: '/lessons/{lessonId}/practice-note',
+		tags: ['Lessons'],
+		summary: 'Zapis lub usunięcie własnej wskazówki po zakończonej jeździe',
+		description:
+			'Pusty tekst usuwa notatkę. Ponowienie zapisu identycznego tekstu zachowuje datę edycji.',
+		security: [{ bearerAuth: [] }],
+		request: {
+			params: lessonRatingParamsSchema,
+			body: {
+				required: true,
+				content: {
+					'application/json': { schema: practiceNoteBodySchema },
+				},
+			},
+		},
+		responses: stdBearerResponses({
+			200: practiceNoteResult,
+			400: clientError('Nieprawidłowa treść'),
+			403: clientError('Brak uprawnień do zapisu'),
+			404: clientError('Brak dostępnej jazdy'),
+			409: clientError(
+				'Jazda nie została zakończona lub zmieniła się w trakcie zapisu',
+			),
+		}),
+	});
 	registry.registerPath({
 		method: 'patch',
 		path: '/lessons/{lessonId}/no-show',
