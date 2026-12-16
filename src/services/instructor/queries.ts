@@ -49,6 +49,7 @@ export async function listInstructorsBySchoolForUser(
 							firstName: true,
 							lastName: true,
 							email: true,
+							phone: true,
 							profile: { select: { avatarUrl: true } },
 						},
 					},
@@ -68,6 +69,7 @@ export async function listInstructorsBySchoolForUser(
 		firstName: row.instructor.user.firstName,
 		lastName: row.instructor.user.lastName,
 		email: row.instructor.user.email,
+		phone: row.instructor.user.phone,
 		avatarUrl: row.instructor.user.profile?.avatarUrl ?? null,
 		qualifiedCourseTypes: mapQualifiedCourseTypes(
 			row.instructor.qualifiedCourseTypes,

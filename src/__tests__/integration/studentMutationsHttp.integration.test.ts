@@ -320,6 +320,41 @@ describe('QA-04 student mutations over HTTP and PostgreSQL', () => {
 		await prisma.$disconnect();
 	});
 
+	it('returns the profile phone only to a manager of this school', async () => {
+		const path = '/instructors?schoolId=' + ids.school;
+		try {
+			for (const phone of ['+48 500 100 200', null]) {
+				await prisma.user.update({
+					where: { id: ids.instructorUser },
+					data: { phone },
+				});
+				const list = await request(ids.manager, 'GET', path, {});
+				expect(list.status).toBe(200);
+				expect(list.result.data?.instructors).toEqual([
+					expect.objectContaining({
+						id: ids.instructorProfile,
+						phone,
+					}),
+				]);
+				const detail = await request(
+					ids.manager,
+					'GET',
+					'/instructors/' + ids.instructorProfile,
+					{},
+				);
+				expect(detail.result.data).toMatchObject({ phone });
+				expect(
+					(await request(ids.otherManager, 'GET', path, {})).status,
+				).toBe(403);
+			}
+		} finally {
+			await prisma.user.update({
+				where: { id: ids.instructorUser },
+				data: { phone: null },
+			});
+		}
+	});
+
 	it('removes only cancelled lessons from both archive lists', async () => {
 		const lessonIds = [crypto.randomUUID(), crypto.randomUUID()];
 		const vehicle = await prisma.vehicle.create({

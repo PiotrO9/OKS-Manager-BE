@@ -14,6 +14,7 @@ export type InstructorListItem = {
 	firstName: string;
 	lastName: string;
 	email: string;
+	phone: string | null;
 	avatarUrl: string | null;
 	qualifiedCourseTypes: InstructorQualifiedCourseType[];
 };
