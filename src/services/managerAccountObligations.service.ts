@@ -44,6 +44,7 @@ export async function findManagerAccountObligations(
 					studentId: profile.id,
 					startTime: { gte: now },
 					deletedAt: null,
+					status: { not: 'CANCELLED' },
 					course: { schoolId },
 				},
 				select: {
@@ -148,6 +149,7 @@ export async function findManagerAccountObligations(
 				instructorId: profile.id,
 				startTime: { gte: now },
 				deletedAt: null,
+				status: { not: 'CANCELLED' },
 				course: { schoolId },
 			},
 			select: {

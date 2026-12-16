@@ -320,6 +320,81 @@ describe('QA-04 student mutations over HTTP and PostgreSQL', () => {
 		await prisma.$disconnect();
 	});
 
+	it('removes only cancelled lessons from both archive lists', async () => {
+		const lessonIds = [crypto.randomUUID(), crypto.randomUUID()];
+		const vehicle = await prisma.vehicle.create({
+			data: {
+				schoolId: ids.school,
+				name: 'Toyota',
+				registrationNumber: 'QA' + ids.course.slice(0, 6),
+			},
+		});
+		try {
+			await prisma.lesson.createMany({
+				data: lessonIds.map((id, index) => ({
+					id,
+					vehicleId: vehicle.id,
+					courseId: ids.course,
+					studentId: ids.studentProfile,
+					instructorId: ids.instructorProfile,
+					lessonType: 'PRACTICE' as const,
+					startTime: new Date(Date.UTC(2099, 0, 1, index)),
+					endTime: new Date(Date.UTC(2099, 0, 1, index + 1)),
+				})),
+			});
+			for (let cancelled = 0; cancelled <= 2; cancelled++) {
+				if (cancelled > 0)
+					await prisma.lesson.update({
+						where: { id: lessonIds[cancelled - 1] },
+						data: { status: 'CANCELLED', cancelledAt: new Date() },
+					});
+				for (const userId of [ids.studentUser, ids.instructorUser]) {
+					const path = '/manager/accounts/' + userId;
+					const response = await request(
+						ids.manager,
+						'GET',
+						path + '/archive-obligations',
+						{},
+					);
+					expect(response.status).toBe(200);
+					expect(response.result.data).toHaveLength(2 - cancelled);
+					for (const id of lessonIds.slice(cancelled))
+						expect(response.result.data).toContainEqual(
+							expect.objectContaining({ id, type: 'LESSON' }),
+						);
+					const archive = await request(
+						ids.manager,
+						'POST',
+						path + '/archive',
+						{},
+					);
+					expect(archive.status).toBe(cancelled < 2 ? 409 : 200);
+					if (cancelled === 2)
+						expect(archive.result.data).toMatchObject({
+							archived: true,
+						});
+				}
+			}
+		} finally {
+			const targets = { in: [ids.studentUser, ids.instructorUser] };
+			await prisma.accountAction.deleteMany({
+				where: { targetId: targets, schoolId: ids.school },
+			});
+			await prisma.user.updateMany({
+				where: { id: targets },
+				data: { isActive: true, deletedAt: null },
+			});
+			await prisma.accountSession.updateMany({
+				where: { userId: targets },
+				data: { revokedAt: null },
+			});
+			await prisma.lesson.deleteMany({
+				where: { id: { in: lessonIds } },
+			});
+			await prisma.vehicle.delete({ where: { id: vehicle.id } });
+		}
+	});
+
 	for (const operation of cases.filter(
 		(item) => item.name !== 'participant status',
 	)) {
