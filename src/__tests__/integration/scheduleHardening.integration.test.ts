@@ -1648,6 +1648,39 @@ describe('schedule write hardening with PostgreSQL', () => {
 		expect(participantCount + lessonCount).toBe(1);
 	});
 
+	it('creates only one theory block for two simultaneous submissions', async () => {
+		const date = addDays(testDate, 2);
+		const payload = eventPayload('10:00', '10:45', {
+			type: EventType.THEORY,
+			date,
+		});
+		const results = await Promise.allSettled([
+			createInstructorEvent(actor, payload),
+			createInstructorEvent(actor, payload),
+		]);
+
+		expect(
+			results.filter((result) => result.status === 'fulfilled'),
+		).toHaveLength(1);
+		expect(results).toContainEqual(
+			expect.objectContaining({
+				status: 'rejected',
+				reason: expect.objectContaining({
+					statusCode: 409,
+					reason: 'INSTRUCTOR_BUSY',
+				}),
+			}),
+		);
+		expect(
+			await prisma.instructorEvent.count({
+				where: {
+					instructorId: ids.instructorId,
+					startTime: instant('10:00', date),
+				},
+			}),
+		).toBe(1);
+	});
+
 	it('allows exactly one concurrent lesson edit or conflicting event creation', async () => {
 		const lesson = await prisma.lesson.create({
 			data: {
