@@ -28,6 +28,7 @@ const { prismaMock } = vi.hoisted(() => ({
 			findFirst: vi.fn(),
 		},
 		payment: {
+			findFirst: vi.fn(),
 			create: vi.fn(),
 			updateMany: vi.fn(),
 		},
@@ -422,7 +423,11 @@ describe('student payments service', () => {
 			select: { id: true, course: { select: { schoolId: true } } },
 		});
 		expect(prismaMock.payment.updateMany).toHaveBeenCalledWith({
-			where: { id: paymentId, courseParticipantId: enrollmentId },
+			where: {
+				id: paymentId,
+				courseParticipantId: enrollmentId,
+				status: { not: 'PAID' },
+			},
 			data: {
 				status: 'PAID',
 				paidAt: new Date('2026-08-02T00:00:00.000Z'),

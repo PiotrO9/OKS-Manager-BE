@@ -235,7 +235,7 @@ export function registerStudentPaths(registry: OpenAPIRegistry): void {
 		responses: stdBearerResponses({
 			200: okDataSchema(
 				'Płatność oznaczona jako opłacona',
-				studentPaymentsDataSchema,
+				studentPaymentsDataSchema.extend({ alreadyPaid: z.boolean() }),
 			),
 		}),
 	});

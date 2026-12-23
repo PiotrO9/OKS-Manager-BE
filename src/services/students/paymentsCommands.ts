@@ -134,19 +134,33 @@ export async function markStudentPaymentPaidForManager(
 	studentUserId: string,
 	paymentId: string,
 	input: MarkStudentPaymentPaidInput,
-): Promise<StudentPaymentsDto> {
-	return mutateStudentPayment(
+): Promise<StudentPaymentsDto & { alreadyPaid: boolean }> {
+	let alreadyPaid = false;
+	const payments = await mutateStudentPayment(
 		actorId,
 		actorRole,
 		studentUserId,
 		{ paymentId },
 		input.schoolId,
-		(tx, courseParticipantId) =>
-			updateOwnedPayment(tx, paymentId, courseParticipantId, {
-				status: 'PAID',
-				paidAt: parseDateOnly(input.paidAt) ?? new Date(),
-			}),
+		async (tx, courseParticipantId) => {
+			const owner = { id: paymentId, courseParticipantId };
+			const result = await tx.payment.updateMany({
+				where: { ...owner, status: { not: 'PAID' } },
+				data: {
+					status: 'PAID',
+					paidAt: parseDateOnly(input.paidAt) ?? new Date(),
+				},
+			});
+			if (result.count) return;
+			const paid = await tx.payment.findFirst({
+				where: { ...owner, status: 'PAID' },
+				select: { id: true },
+			});
+			if (!paid) throw AppError.notFound('Payment not found');
+			alreadyPaid = true;
+		},
 	);
+	return { ...payments, alreadyPaid };
 }
 
 export async function markStudentPaymentUnpaidForManager(

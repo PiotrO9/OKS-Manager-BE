@@ -901,33 +901,57 @@ describe('QA-04 student mutations over HTTP and PostgreSQL', () => {
 				})
 			).status,
 		).toBe('PENDING');
-		expect(
-			(
-				await request(
+		const paidDates = ['2026-01-15', '2026-01-16'];
+		const results = await Promise.all(
+			paidDates.map((paidAt) =>
+				request(
 					ids.manager,
 					'PATCH',
 					path + '/' + payment.id + '/mark-paid',
-					{},
-				)
-			).status,
-		).toBe(200);
-		expect(
-			(
-				await prisma.payment.findUniqueOrThrow({
-					where: { id: payment.id },
-				})
-			).status,
-		).toBe('PAID');
-		expect(
-			(
-				await request(
-					ids.manager,
-					'PATCH',
-					path + '/' + payment.id + '/mark-unpaid',
-					{ schoolId: ids.school },
-				)
-			).status,
-		).toBe(200);
+					{ paidAt },
+				),
+			),
+		);
+		expect(results.map((r) => r.status)).toEqual([200, 200]);
+		expect(results.map((r) => r.result.data?.alreadyPaid).sort()).toEqual([
+			false,
+			true,
+		]);
+		const winner = results.findIndex(
+			(r) => r.result.data?.alreadyPaid === false,
+		);
+		const stored = await prisma.payment.findUniqueOrThrow({
+			where: { id: payment.id },
+		});
+		expect(stored.status).toBe('PAID');
+		expect(stored.paidAt?.toISOString().slice(0, 10)).toBe(
+			paidDates[winner],
+		);
+		const refreshed = await request(
+			ids.manager,
+			'GET',
+			path + '?schoolId=' + ids.school,
+			{},
+		);
+		for (const response of results) {
+			expect(response.result.data?.summary).toEqual(
+				refreshed.result.data?.summary,
+			);
+			expect(response.result.data?.summary).toMatchObject({
+				paidAmount: '10.00',
+				unpaidAmount: '0.00',
+			});
+		}
+		const undone = await request(
+			ids.manager,
+			'PATCH',
+			path + '/' + payment.id + '/mark-unpaid',
+			{ schoolId: ids.school },
+		);
+		expect(undone.status).toBe(200);
+		expect(undone.result.data?.summary).toEqual(
+			created.result.data?.summary,
+		);
 		// Default read uses the new school; the explicit history remains owned by the old school.
 		expect((await request(ids.manager, 'GET', path, {})).status).toBe(403);
 		const history = await request(
