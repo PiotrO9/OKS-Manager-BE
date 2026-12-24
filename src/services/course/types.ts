@@ -32,6 +32,7 @@ export type CourseWithType = Course & {
 };
 
 export type CourseListInstructorDto = {
+	profileId: string;
 	id: string;
 	name: string;
 	avatarUrl: string | null;

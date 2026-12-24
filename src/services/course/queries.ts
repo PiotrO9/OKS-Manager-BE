@@ -101,6 +101,7 @@ export async function listCoursesForSchool(
 		totalHours: row.totalHours,
 		instructor: row.instructor
 			? {
+					profileId: row.instructor.id,
 					id: row.instructor.user.id,
 					name: `${row.instructor.user.firstName} ${row.instructor.user.lastName}`.trim(),
 					avatarUrl: row.instructor.user.profile?.avatarUrl ?? null,
@@ -227,6 +228,7 @@ export async function getCourseDetailForOwner(
 		theoryEndDate: row.theoryEndDate,
 		instructor: row.instructor
 			? {
+					profileId: row.instructor.id,
 					id: row.instructor.user.id,
 					name: `${row.instructor.user.firstName} ${row.instructor.user.lastName}`.trim(),
 					avatarUrl: row.instructor.user.profile?.avatarUrl ?? null,

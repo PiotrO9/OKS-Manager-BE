@@ -5,7 +5,10 @@ import {
 	deleteEmptyCourseForOwner,
 	patchCourseForOwner,
 } from '../../services/course/commands';
-import { getCourseDetailForOwner } from '../../services/course/queries';
+import {
+	getCourseDetailForOwner,
+	listCoursesForSchool,
+} from '../../services/course/queries';
 
 const { prismaMock, qualificationMock } = vi.hoisted(() => ({
 	prismaMock: {
@@ -13,6 +16,7 @@ const { prismaMock, qualificationMock } = vi.hoisted(() => ({
 		$queryRaw: vi.fn(),
 		course: {
 			create: vi.fn(),
+			findMany: vi.fn(),
 			findUnique: vi.fn(),
 			update: vi.fn(),
 		},
@@ -190,6 +194,27 @@ describe('course management service', () => {
 				courseType: { select: { id: true, code: true, name: true } },
 			},
 		});
+	});
+
+	it('keeps the instructor profile distinct from the user on the course list', async () => {
+		prismaMock.course.findMany.mockResolvedValue([
+			{
+				...courseDetailRow(),
+				instructor: {
+					id: instructorId,
+					user: {
+						id: 'user-id',
+						firstName: 'Jan',
+						lastName: 'Nowak',
+					},
+				},
+			},
+		]);
+		await expect(
+			listCoursesForSchool(managerId, schoolId),
+		).resolves.toMatchObject([
+			{ instructor: { id: 'user-id', profileId: instructorId } },
+		]);
 	});
 
 	it('rejects course creation when the manager does not own the school', async () => {
