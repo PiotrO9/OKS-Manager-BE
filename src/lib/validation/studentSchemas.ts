@@ -203,6 +203,7 @@ export const assignStudentDrivingSchoolBodySchema = z.object({
 });
 
 export const patchStudentBodySchema = z.object({
+	expectedNotes: z.string().max(5000).nullable(),
 	notes: z.preprocess(
 		(val) => {
 			if (val === null || val === undefined) {

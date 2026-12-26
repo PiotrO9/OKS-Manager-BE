@@ -92,7 +92,7 @@ const cases = [
 		name: 'notes',
 		method: 'PATCH' as const,
 		path: (id: string) => `/students/${id}`,
-		body: { notes: 'QA-04 note' },
+		body: { expectedNotes: null, notes: 'QA-04 note' },
 	},
 	{
 		name: 'PKK',
@@ -456,12 +456,30 @@ describe('QA-04 student mutations over HTTP and PostgreSQL', () => {
 		});
 	}
 
+	it('prevents a stale note overwrite and allows reconciliation', async () => {
+		const path = '/students/' + ids.studentUser;
+		const save = (expectedNotes: string | null, notes: string | null) =>
+			request(ids.manager, 'PATCH', path, { expectedNotes, notes });
+		const read = async () =>
+			(
+				await prisma.studentProfile.findUniqueOrThrow({
+					where: { id: ids.studentProfile },
+				})
+			).notes;
+		const first = 'Pierwsza linia\nDruga linia';
+		expect((await save(null, first)).status).toBe(200);
+		expect((await save(null, 'Inny wpis')).status).toBe(409);
+		expect(await read()).toBe(first);
+		expect((await save(first, first + ' / Inny wpis')).status).toBe(200);
+		expect(await read()).toBe(first + ' / Inny wpis');
+		expect((await save(first + ' / Inny wpis', null)).status).toBe(200);
+	});
 	it('notes and PKK use userId in HTTP and persist through the student profile', async () => {
 		const notes = await request(
 			ids.instructorUser,
 			'PATCH',
 			`/students/${ids.studentUser}`,
-			{ notes: 'QA-04 persisted' },
+			{ expectedNotes: null, notes: 'QA-04 persisted' },
 		);
 		expect(notes.status).toBe(200);
 		expect(notes.result.data).toMatchObject({

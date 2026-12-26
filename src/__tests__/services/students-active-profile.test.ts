@@ -13,7 +13,11 @@ import {
 const { db } = vi.hoisted(() => ({
 	db: {
 		user: { findUnique: vi.fn() },
-		studentProfile: { findUnique: vi.fn(), update: vi.fn() },
+		studentProfile: {
+			updateMany: vi.fn(),
+			findUnique: vi.fn(),
+			update: vi.fn(),
+		},
 		studentSchool: {
 			findMany: vi.fn(),
 			findFirst: vi.fn(),
@@ -48,6 +52,7 @@ const operations = [
 		name: 'notes',
 		run: () =>
 			patchStudentForStaff(actorId, Role.ADMIN, studentUserId, {
+				expectedNotes: null,
 				notes: 'Note',
 			}),
 	},
@@ -88,7 +93,7 @@ describe('active student validation across four mutations', () => {
 			isActive: true,
 			studentProfile: { id: studentProfileId },
 		});
-		db.studentProfile.update.mockResolvedValue({ notes: 'Note' });
+		db.studentProfile.updateMany.mockResolvedValue({ count: 1 });
 		db.studentProfile.findUnique.mockResolvedValue({
 			id: studentProfileId,
 		});
@@ -227,16 +232,16 @@ describe('active student validation across four mutations', () => {
 	it('keeps userId in notes and PKK writes and responses', async () => {
 		await expect(
 			patchStudentForStaff(actorId, Role.ADMIN, studentUserId, {
+				expectedNotes: null,
 				notes: 'Note',
 			}),
 		).resolves.toEqual({ userId: studentUserId, notes: 'Note' });
 		await expect(
 			patchStudentPkkForStaff(actorId, Role.ADMIN, studentUserId, '123'),
 		).resolves.toEqual({ userId: studentUserId, pkkNumber: '123' });
-		expect(db.studentProfile.update).toHaveBeenCalledWith({
-			where: { userId: studentUserId },
+		expect(db.studentProfile.updateMany).toHaveBeenCalledWith({
+			where: { userId: studentUserId, notes: null },
 			data: { notes: 'Note' },
-			select: { notes: true },
 		});
 		expect(db.studentProfile.update).toHaveBeenCalledWith({
 			where: { userId: studentUserId },
@@ -246,6 +251,7 @@ describe('active student validation across four mutations', () => {
 
 	it('preserves school access for manager and instructor on notes and PKK', async () => {
 		await patchStudentForStaff(actorId, Role.MANAGER, studentUserId, {
+			expectedNotes: null,
 			notes: 'Note',
 		});
 		await patchStudentPkkForStaff(

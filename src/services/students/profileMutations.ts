@@ -120,17 +120,18 @@ export async function patchStudentForStaff(
 	actorId: string,
 	actorRole: Role,
 	studentUserId: string,
-	data: { notes: string | null },
+	data: { notes: string | null; expectedNotes: string | null },
 ): Promise<PatchStudentResult> {
 	await loadActiveStudentProfileId(studentUserId);
 
 	await assertActorCanPatchStudentPkk(actorId, actorRole, studentUserId);
 
-	const updated = await prisma.studentProfile.update({
-		where: { userId: studentUserId },
+	const updated = await prisma.studentProfile.updateMany({
+		where: { userId: studentUserId, notes: data.expectedNotes },
 		data: { notes: data.notes },
-		select: { notes: true },
 	});
+	if (!updated.count)
+		throw AppError.conflict('Notatka zmieniła się w innej sesji.');
 
-	return { userId: studentUserId, notes: updated.notes };
+	return { userId: studentUserId, notes: data.notes };
 }

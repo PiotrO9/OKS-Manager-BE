@@ -25,6 +25,7 @@ async function patchStudent(req: Request, res: Response) {
 
 	const data = await patchStudentForStaff(user.id, user.role, params.userId, {
 		notes: body.notes,
+		expectedNotes: body.expectedNotes,
 	});
 	return sendJsonSuccess(res, data);
 }
