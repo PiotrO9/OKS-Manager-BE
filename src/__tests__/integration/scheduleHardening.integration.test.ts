@@ -1,3 +1,6 @@
+import express from 'express';
+import { patchLessonHandler } from '../../controllers/lesson.controller';
+import { postScheduleAvailabilityOptionsHandler } from '../../controllers/schedule.controller';
 import { listStudentInstructorEvents } from '../../services/students/events';
 import { getSchoolSchedule } from '../../services/schedule/school';
 import {
@@ -1566,6 +1569,109 @@ describe('schedule write hardening with PostgreSQL', () => {
 		).resolves.toBe(0);
 	});
 
+	it('uses instructor hours for lesson options and edits after school hours change', async () => {
+		const date = addDays(testDate, 23);
+		const { instructorId, vehicleId, schoolId } = ids;
+		const lesson = await prisma.lesson.create({
+			data: {
+				courseId: ids.courseId,
+				studentId: ids.studentId,
+				instructorId,
+				vehicleId,
+				lessonType: LessonType.PRACTICE,
+				startTime: instant('12:00', date),
+				endTime: instant('13:00', date),
+			},
+		});
+		const app = express();
+		app.use(express.json(), (req, _res, next) => {
+			Object.assign(req, { user: actor });
+			next();
+		});
+		app.post(
+			'/schedule/availability-options',
+			postScheduleAvailabilityOptionsHandler,
+		);
+		app.patch('/lessons/:id', patchLessonHandler);
+		const server = app.listen(0, '127.0.0.1');
+		await new Promise<void>((resolve) => server.once('listening', resolve));
+		const url =
+			'http://127.0.0.1:' +
+			(server.address() as import('node:net').AddressInfo).port;
+		const where = { schoolId };
+		const saved = await prisma.schoolSettings.findUniqueOrThrow({
+			where,
+			select: { workingHoursStart: true, workingHoursEnd: true },
+		});
+		try {
+			await prisma.schoolSettings.update({
+				where,
+				data: {
+					workingHoursStart: new Date('1970-01-01T12:00Z'),
+					workingHoursEnd: new Date('1970-01-01T15:00Z'),
+				},
+			});
+			const headers = { 'Content-Type': 'application/json' };
+			const response = await fetch(
+				url + '/schedule/availability-options',
+				{
+					method: 'POST',
+					headers,
+					body: JSON.stringify({
+						intent: 'lesson_edit',
+						date,
+						lessonId: lesson.id,
+						instructorId,
+						vehicleId,
+						keepDuration: true,
+					}),
+				},
+			);
+			expect(response.status).toBe(200);
+			const { data } = await response.json();
+			for (const [start, end] of [
+				['09:00', '10:00'],
+				['14:00', '15:00'],
+				['16:00', '17:00'],
+			]) {
+				expect(data.options).toContainEqual({
+					startTime: start,
+					endTimes: [end],
+				});
+				const current = await prisma.lesson.findUniqueOrThrow({
+					where: { id: lesson.id },
+				});
+				const expectedLessonState = {
+					instructorId,
+					vehicleId,
+					startTime: current.startTime.toISOString(),
+					endTime: current.endTime.toISOString(),
+				};
+				const result = await fetch(url + '/lessons/' + lesson.id, {
+					method: 'PATCH',
+					headers,
+					body: JSON.stringify({
+						expectedLessonState,
+						startTime: iso(start, date),
+						endTime: iso(end, date),
+					}),
+				});
+				expect(result.status).toBe(200);
+				expect(
+					await prisma.lesson.findUnique({
+						where: { id: lesson.id },
+					}),
+				).toMatchObject({
+					startTime: instant(start, date),
+					endTime: instant(end, date),
+				});
+			}
+		} finally {
+			server.close();
+			await prisma.schoolSettings.update({ where, data: saved });
+			await prisma.lesson.delete({ where: { id: lesson.id } });
+		}
+	});
 	it('shows only the corrected theory time in the student plan', async () => {
 		const date = addDays(testDate, 35);
 		const { event } = await createInstructorEvent(
