@@ -31,7 +31,10 @@ import { getLessonById } from '../../services/lesson/readModel';
 import { listCoursesForCurrentUser } from '../../services/course/queries';
 import { listSchoolAvailabilitySlots } from '../../services/school-availability/queries';
 import { schoolAvailabilitySlotsQuerySchema } from '../../schemas/school-availability.schemas';
-import { createInstructorEvent } from '../../services/event/writeModel';
+import {
+	createInstructorEvent,
+	updateInstructorEvent,
+} from '../../services/event/writeModel';
 import { replaceEventStudents } from '../../services/event/participants';
 import { bookLesson, bookOwnLesson } from '../../services/lesson/bookingRules';
 import { updateLesson } from '../../services/lesson/writeModel';
@@ -1563,6 +1566,36 @@ describe('schedule write hardening with PostgreSQL', () => {
 		).resolves.toBe(0);
 	});
 
+	it('shows only the corrected theory time in the student plan', async () => {
+		const date = addDays(testDate, 35);
+		const { event } = await createInstructorEvent(
+			actor,
+			eventPayload('11:00', '11:45', { type: EventType.THEORY, date }),
+		);
+		await replaceEventStudents(actor, event.id, {
+			expectedStudentIds: [],
+			studentIds: [ids.studentUserId],
+		});
+		const plan = async () =>
+			(
+				await listStudentInstructorEvents(
+					ids.studentUserId,
+					Role.STUDENT,
+					ids.studentUserId,
+					{},
+				)
+			).events.find((item) => item.id === event.id);
+		const time = (start: string, end: string) => ({
+			startTime: iso(start, date),
+			endTime: iso(end, date),
+		});
+		await expect(
+			updateInstructorEvent(actor, event.id, time('10:00', '11:45')),
+		).rejects.toMatchObject({ statusCode: 400 });
+		expect(await plan()).toMatchObject(time('11:00', '11:45'));
+		await updateInstructorEvent(actor, event.id, time('10:00', '10:45'));
+		expect(await plan()).toMatchObject(time('10:00', '10:45'));
+	});
 	it.each([2, 4])(
 		'rejects stale participant replacement at capacity %i',
 		async (capacity) => {
