@@ -121,8 +121,21 @@ export async function replaceEventStudents(
 
 		const existing = await tx.eventParticipant.findMany({
 			where: { eventId },
-			select: { studentId: true },
+			select: { studentId: true, student: { select: { userId: true } } },
 		});
+		const expected = new Set(body.expectedStudentIds);
+		if (
+			existing.length !== expected.size ||
+			existing.some((row) => !expected.has(row.student.userId))
+		) {
+			const full =
+				prepared.event.capacity !== null &&
+				existing.length >= prepared.event.capacity;
+			throw AppError.conflict(
+				(full ? 'Brak miejsc. ' : '') +
+					'Lista uczestników zmieniła się. Odśwież stronę i sprawdź aktualny skład przed ponownym zapisem.',
+			);
+		}
 		const existingStudentProfileIds = new Set(
 			existing.map((participant) => participant.studentId),
 		);

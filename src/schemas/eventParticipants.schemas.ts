@@ -24,6 +24,7 @@ export function parseAssignStudentsBody(
 }
 
 export const replaceEventStudentsBodySchema = z.object({
+	expectedStudentIds: z.array(z.string().regex(UUID_PARAM_RE)),
 	studentIds: z
 		.array(z.string().regex(UUID_PARAM_RE, 'Invalid studentId'))
 		.max(50, 'studentIds must not exceed 50 entries'),
@@ -35,6 +36,7 @@ export type ReplaceEventStudentsBody = z.infer<
 
 export const eventStudentsAvailabilityCheckBodySchema =
 	replaceEventStudentsBodySchema
+		.omit({ expectedStudentIds: true })
 		.extend({
 			startTime: z.string().datetime().optional(),
 			endTime: z.string().datetime().optional(),

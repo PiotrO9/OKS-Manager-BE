@@ -1,3 +1,4 @@
+import { listStudentInstructorEvents } from '../../services/students/events';
 import { getSchoolSchedule } from '../../services/schedule/school';
 import {
 	getMySchedule,
@@ -46,6 +47,7 @@ const ids = {
 	secondInstructorUserId: randomUUID(),
 	studentUserId: randomUUID(),
 	secondStudentUserId: randomUUID(),
+	thirdStudentUserId: randomUUID(),
 	foreignManagerUserId: randomUUID(),
 	foreignInstructorUserId: randomUUID(),
 	foreignStudentUserId: randomUUID(),
@@ -53,6 +55,7 @@ const ids = {
 	secondInstructorId: randomUUID(),
 	studentId: randomUUID(),
 	secondStudentId: randomUUID(),
+	thirdStudentId: randomUUID(),
 	foreignInstructorId: randomUUID(),
 	foreignStudentId: randomUUID(),
 	schoolId: randomUUID(),
@@ -165,6 +168,13 @@ describe('schedule write hardening with PostgreSQL', () => {
 					role: Role.STUDENT,
 				},
 				{
+					id: ids.thirdStudentUserId,
+					firstName: 'Third',
+					lastName: 'Student',
+					email: `hardening-student-3-${suffix}@example.test`,
+					role: Role.STUDENT,
+				},
+				{
 					id: ids.foreignManagerUserId,
 					firstName: 'Foreign',
 					lastName: 'Manager',
@@ -254,6 +264,7 @@ describe('schedule write hardening with PostgreSQL', () => {
 			data: [
 				{ id: ids.studentId, userId: ids.studentUserId },
 				{ id: ids.secondStudentId, userId: ids.secondStudentUserId },
+				{ id: ids.thirdStudentId, userId: ids.thirdStudentUserId },
 				{ id: ids.foreignStudentId, userId: ids.foreignStudentUserId },
 			],
 		});
@@ -274,6 +285,7 @@ describe('schedule write hardening with PostgreSQL', () => {
 			data: [
 				{ studentId: ids.studentId, schoolId: ids.schoolId },
 				{ studentId: ids.secondStudentId, schoolId: ids.schoolId },
+				{ studentId: ids.thirdStudentId, schoolId: ids.schoolId },
 				{
 					studentId: ids.foreignStudentId,
 					schoolId: ids.foreignSchoolId,
@@ -343,6 +355,7 @@ describe('schedule write hardening with PostgreSQL', () => {
 			data: [
 				{ courseId: ids.courseId, studentId: ids.studentId },
 				{ courseId: ids.courseId, studentId: ids.secondStudentId },
+				{ courseId: ids.courseId, studentId: ids.thirdStudentId },
 			],
 		});
 	});
@@ -393,6 +406,7 @@ describe('schedule write hardening with PostgreSQL', () => {
 					in: [
 						ids.studentId,
 						ids.secondStudentId,
+						ids.thirdStudentId,
 						ids.foreignStudentId,
 					],
 				},
@@ -425,6 +439,7 @@ describe('schedule write hardening with PostgreSQL', () => {
 						ids.secondInstructorUserId,
 						ids.studentUserId,
 						ids.secondStudentUserId,
+						ids.thirdStudentUserId,
 						ids.foreignManagerUserId,
 						ids.foreignInstructorUserId,
 						ids.foreignStudentUserId,
@@ -854,6 +869,7 @@ describe('schedule write hardening with PostgreSQL', () => {
 				}),
 			);
 			await replaceEventStudents(actor, theory.event.id, {
+				expectedStudentIds: [],
 				studentIds: [ids.studentUserId],
 			});
 			const summary = () =>
@@ -1536,6 +1552,7 @@ describe('schedule write hardening with PostgreSQL', () => {
 
 		await expect(
 			replaceEventStudents(actor, theory.event.id, {
+				expectedStudentIds: [],
 				studentIds: [ids.studentUserId],
 			}),
 		).rejects.toMatchObject({ statusCode: 409 });
@@ -1546,6 +1563,65 @@ describe('schedule write hardening with PostgreSQL', () => {
 		).resolves.toBe(0);
 	});
 
+	it.each([2, 4])(
+		'rejects stale participant replacement at capacity %i',
+		async (capacity) => {
+			const { event } = await createInstructorEvent(actor, {
+				...eventPayload('17:00', '18:00', { type: EventType.THEORY }),
+				capacity,
+			});
+			try {
+				const original = [ids.studentUserId];
+				const updated = [...original, ids.secondStudentUserId];
+				const save = (
+					expectedStudentIds: string[],
+					studentIds: string[],
+				) =>
+					replaceEventStudents(actor, event.id, {
+						expectedStudentIds,
+						studentIds,
+					});
+				await save([], original);
+				await save(original, updated);
+				await expect(
+					save(original, [...original, ids.thirdStudentUserId]),
+				).rejects.toMatchObject({
+					statusCode: 409,
+					message: expect.stringContaining(
+						capacity === 2 ? 'Brak miejsc' : 'Lista uczestników',
+					),
+				});
+				const roster = async () =>
+					(
+						await prisma.eventParticipant.findMany({
+							where: { eventId: event.id },
+							select: { student: { select: { userId: true } } },
+						})
+					)
+						.map((row) => row.student.userId)
+						.sort();
+				expect(await roster()).toEqual([...updated].sort());
+				const inPlan = async (userId: string) =>
+					(
+						await listStudentInstructorEvents(
+							userId,
+							Role.STUDENT,
+							userId,
+							{},
+						)
+					).events.some((item) => item.id === event.id);
+				expect(await inPlan(ids.secondStudentUserId)).toBe(true);
+				expect(await inPlan(ids.thirdStudentUserId)).toBe(false);
+				await save(updated, original);
+				expect(await inPlan(ids.secondStudentUserId)).toBe(false);
+				expect(await roster()).toEqual(original);
+			} finally {
+				await prisma.instructorEvent.delete({
+					where: { id: event.id },
+				});
+			}
+		},
+	);
 	it('does not partially replace participants when capacity is exceeded', async () => {
 		const theory = await createInstructorEvent(actor, {
 			...eventPayload('17:00', '18:00', { type: EventType.THEORY }),
@@ -1554,6 +1630,7 @@ describe('schedule write hardening with PostgreSQL', () => {
 
 		await expect(
 			replaceEventStudents(actor, theory.event.id, {
+				expectedStudentIds: [],
 				studentIds: [ids.studentUserId, ids.secondStudentUserId],
 			}),
 		).rejects.toMatchObject({ statusCode: 409 });
@@ -1600,6 +1677,7 @@ describe('schedule write hardening with PostgreSQL', () => {
 
 		await expect(
 			replaceEventStudents(actor, theory.event.id, {
+				expectedStudentIds: [],
 				studentIds: [ids.foreignStudentUserId],
 			}),
 		).rejects.toMatchObject({ statusCode: 422 });
@@ -1616,6 +1694,7 @@ describe('schedule write hardening with PostgreSQL', () => {
 
 		const results = await Promise.allSettled([
 			replaceEventStudents(actor, theory.event.id, {
+				expectedStudentIds: [],
 				studentIds: [ids.studentUserId],
 			}),
 			bookLesson(
