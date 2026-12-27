@@ -111,26 +111,39 @@ export function parseCreateCourseBody(
 }
 
 /** Partial update: brak klucza = brak zmiany danego pola. */
-export const patchCourseBodySchema = z.object({
-	name: z.string().trim().min(1, 'name is required').optional(),
-	category: z.string().trim().min(1, 'category is required').optional(),
-	kind: courseKindSchema.optional(),
-	totalHours: z.number().int().positive('totalHours must be > 0').optional(),
-	theoryStartDate: z.coerce.date().nullable().optional(),
-	theoryEndDate: z.coerce.date().nullable().optional(),
-	instructorId: z
-		.string()
-		.trim()
-		.regex(UUID_PARAM_RE, 'Invalid instructorId')
-		.nullable()
-		.optional(),
-	capacity: z
-		.number()
-		.int('capacity must be an integer')
-		.min(0, 'capacity must be >= 0')
-		.optional()
-		.nullable(),
-});
+export const patchCourseBodySchema = z
+	.object({
+		expectedName: z.string().optional(),
+		name: z.string().trim().min(1, 'name is required').optional(),
+		category: z.string().trim().min(1, 'category is required').optional(),
+		kind: courseKindSchema.optional(),
+		totalHours: z
+			.number()
+			.int()
+			.positive('totalHours must be > 0')
+			.optional(),
+		theoryStartDate: z.coerce.date().nullable().optional(),
+		theoryEndDate: z.coerce.date().nullable().optional(),
+		instructorId: z
+			.string()
+			.trim()
+			.regex(UUID_PARAM_RE, 'Invalid instructorId')
+			.nullable()
+			.optional(),
+		capacity: z
+			.number()
+			.int('capacity must be an integer')
+			.min(0, 'capacity must be >= 0')
+			.optional()
+			.nullable(),
+	})
+	.refine(
+		(body) =>
+			(body.name === undefined) === (body.expectedName === undefined),
+		{
+			message: 'Podaj nazwę kursu i jej poprzednią wartość razem.',
+		},
+	);
 
 export type PatchCourseBody = z.infer<typeof patchCourseBodySchema>;
 

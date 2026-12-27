@@ -131,6 +131,13 @@ export async function patchCourseForOwner(
 			throw AppError.forbidden('Forbidden');
 		}
 
+		// Serializable retries re-read the name after a concurrent write.
+		if (body.name !== undefined && body.expectedName !== row.name) {
+			throw AppError.conflict(
+				'Nazwa kursu zmieniła się od otwarcia formularza.',
+			);
+		}
+
 		const nextKind = body.kind ?? row.kind;
 		const nextCategory = body.category ?? row.category;
 		const nextStart =

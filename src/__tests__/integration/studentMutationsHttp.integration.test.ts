@@ -456,6 +456,46 @@ describe('QA-04 student mutations over HTTP and PostgreSQL', () => {
 		});
 	}
 
+	it('rejects stale renames and keeps instructor edits in either order', async () => {
+		const patch = (body: Record<string, unknown>) =>
+			request(ids.manager, 'PATCH', '/courses/' + ids.course, body);
+		const read = () =>
+			prisma.course.findUniqueOrThrow({ where: { id: ids.course } });
+		await prisma.instructorProfile.update({
+			where: { id: ids.instructorProfile },
+			data: { qualifiedCourseTypes: { connect: { id: ids.courseType } } },
+		});
+		const expectedName = (await read()).name;
+		expect((await patch({ name: 'A', expectedName })).status).toBe(200);
+		expect(
+			(
+				await patch({
+					name: 'B',
+					expectedName,
+					instructorId: ids.instructorProfile,
+				})
+			).status,
+		).toBe(409);
+		expect(await read()).toMatchObject({ name: 'A', instructorId: null });
+		expect((await patch({ name: 'B' })).status).toBe(400);
+		expect(
+			(await patch({ instructorId: ids.instructorProfile })).status,
+		).toBe(200);
+		expect(await read()).toMatchObject({
+			name: 'A',
+			instructorId: ids.instructorProfile,
+		});
+		expect((await patch({ expectedName: 'A', name: 'B' })).status).toBe(
+			200,
+		);
+		expect(await read()).toMatchObject({
+			name: 'B',
+			instructorId: ids.instructorProfile,
+		});
+		expect((await patch({ instructorId: null })).status).toBe(200);
+		expect(await read()).toMatchObject({ name: 'B', instructorId: null });
+	});
+
 	it('prevents a stale note overwrite and allows reconciliation', async () => {
 		const path = '/students/' + ids.studentUser;
 		const save = (expectedNotes: string | null, notes: string | null) =>

@@ -58,7 +58,7 @@ export function registerCoursePaths(registry: OpenAPIRegistry): void {
 		tags: ['Courses'],
 		summary: 'Aktualizacja kursu (MANAGER)',
 		description:
-			'Zmiana instructorId wymaga, aby instruktor należał do OSK i miał uprawnienie do Course.courseTypeId.',
+			'Zmiana nazwy wymaga expectedName z odczytu kursu. Nieaktualna nazwa powoduje konflikt HTTP 409. Zmiana instructorId wymaga, aby instruktor należał do OSK i miał uprawnienie do Course.courseTypeId.',
 		security: [{ bearerAuth: [] }],
 		request: {
 			params: courseIdParamsSchema,

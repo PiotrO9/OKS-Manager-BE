@@ -297,6 +297,7 @@ describe('course management service', () => {
 	it('updates editable course fields when there are no linked enrollments or lessons', async () => {
 		await patchCourseForOwner(managerId, courseId, {
 			name: 'Nowa nazwa',
+			expectedName: 'Kurs B',
 			category: 'B',
 			totalHours: 32,
 		});
